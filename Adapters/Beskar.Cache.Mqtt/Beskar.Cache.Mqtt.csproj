@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <Title>Beskar.Cache.Mqtt</Title>
+      <Description>MQTT v5.0 centralized cache invalidation publisher and subscriber adapter for Beskar.Cache built over Beskar.Mqtt.Client.</Description>
+      <IsPackable>true</IsPackable>
+      <GenerateDocumentationFile>true</GenerateDocumentationFile>
+      <IsAotCompatible>true</IsAotCompatible>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\..\Core\Beskar.Cache.Contracts\Beskar.Cache.Contracts.csproj" PrivateAssets="none" />
+      <ProjectReference Include="..\..\Core\Beskar.Cache.Engine\Beskar.Cache.Engine.csproj" />
+      <ProjectReference Include="..\..\Core\Beskar.Cache.Client\Beskar.Cache.Client.csproj" />
+      <ProjectReference Include="..\..\Core\Beskar.Cache.Server\Beskar.Cache.Server.csproj" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <PackageReference Include="Beskar.Memory" />
+      <PackageReference Include="Beskar.Mqtt.Client" />
+      <PackageReference Include="Beskar.Networking.Abstractions" />
+      <PackageReference Include="Beskar.Networking.Transports.Tcp" />
+      <PackageReference Include="Beskar.Validation" PrivateAssets="analyzers;build;buildTransitive" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <InternalsVisibleTo Include="Beskar.Cache.Tests" />
+   </ItemGroup>
+
+</Project>
