@@ -10,6 +10,7 @@
       <PackageVersion Include="Beskar.Networking.Abstractions" Version="11.2.2" />
       <PackageVersion Include="Beskar.Networking.Transports.Memory" Version="11.2.2" />
       <PackageVersion Include="Beskar.Networking.Transports.Tcp" Version="11.2.2" />
+      <PackageVersion Include="Beskar.Validation" Version="11.0.0" />
       <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
       <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
       <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />

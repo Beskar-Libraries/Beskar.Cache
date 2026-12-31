@@ -19,6 +19,7 @@
       <PackageReference Include="Beskar.Networking.Abstractions" />
       <PackageReference Include="Beskar.Networking.Transports.Memory" />
       <PackageReference Include="Beskar.Networking.Transports.Tcp" />
+      <PackageReference Include="Beskar.Validation" PrivateAssets="analyzers;build;buildTransitive" />
    </ItemGroup>
 
 </Project>
