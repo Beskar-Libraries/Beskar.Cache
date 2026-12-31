@@ -8,12 +8,14 @@
    <ItemGroup>
       <ProjectReference Include="..\..\Core\Beskar.Cache.Client\Beskar.Cache.Client.csproj" />
       <ProjectReference Include="..\..\Core\Beskar.Cache.Server\Beskar.Cache.Server.csproj" />
+      <ProjectReference Include="..\..\Adapters\Beskar.Cache.Mqtt\Beskar.Cache.Mqtt.csproj" />
       <ProjectReference Include="..\..\Host\Beskar.Cache.Host\Beskar.Cache.Host.csproj" />
       <ProjectReference Include="..\..\Generators\Beskar.Cache.Generator\Beskar.Cache.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
    </ItemGroup>
 
    <ItemGroup>
       <PackageReference Include="Beskar.Memory.Code.EnumGenerator" />
+      <PackageReference Include="Beskar.Mqtt.Server" />
       <PackageReference Include="Beskar.Validation" />
       <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
       <PackageReference Include="Microsoft.Extensions.DependencyInjection" />

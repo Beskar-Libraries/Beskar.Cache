@@ -16,6 +16,7 @@ public sealed partial class CacheServer
       ReadOnlySpan<byte> body,
       PipeWriter writer,
       ref bool isAuthenticated,
+      ref Guid sessionNodeId,
       ref bool closeSession)
    {
       if (body.Length < sizeof(uint) + sizeof(ushort))
@@ -25,21 +26,28 @@ public sealed partial class CacheServer
       }
 
       var reader = new ByteReader(body);
-      _ = reader.ReadLittleEndian<uint>();
+      var clientFeatures = reader.ReadLittleEndian<uint>();
       var tokenLen = reader.ReadLittleEndian<ushort>();
 
-      if (reader.BytesRemaining != tokenLen)
+      const int nodeIdSize = 16;
+      var hasNodeId = (clientFeatures & (uint)CacheClientFeatures.NodeIdentity) != 0;
+      var expectedRemaining = tokenLen + (hasNodeId ? nodeIdSize : 0);
+
+      if (reader.BytesRemaining != expectedRemaining)
       {
-         WriteBadRequest(writer, correlationId, "Invalid auth token length.");
+         WriteBadRequest(writer, correlationId, "Invalid Hello frame length.");
          return;
       }
 
       var providedToken = reader.ReadBytes(tokenLen);
+      var parsedNodeId = hasNodeId ? new Guid(reader.ReadBytes(nodeIdSize)) : Guid.Empty;
+
       if (_authTokenBytes is not null)
       {
          if (!CryptographicOperations.FixedTimeEquals(providedToken, _authTokenBytes))
          {
             isAuthenticated = false;
+            sessionNodeId = Guid.Empty;
             closeSession = true;
             CacheServerMetrics.RecordAuthFailure();
             CacheFrameCodec.WriteErrorResponse(writer, CacheResponseStatus.Unauthorized, correlationId, "Invalid authentication token.");
@@ -48,6 +56,8 @@ public sealed partial class CacheServer
 
          isAuthenticated = true;
       }
+
+      sessionNodeId = parsedNodeId;
 
       var features = CacheServerFeatures.TypedPrimitives
          | CacheServerFeatures.AtomicGenericNumbers
@@ -143,7 +153,7 @@ public sealed partial class CacheServer
       CacheFrameCodec.WriteGetResponse(writer, correlationId, result.Success);
    }
 
-   private void HandleSet(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer)
+   private void HandleSet(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer, Guid sessionNodeId)
    {
       const int minSize = sizeof(byte) + sizeof(byte) + sizeof(long) + sizeof(long) + sizeof(long) + sizeof(ushort) + sizeof(int);
       if (body.Length < minSize)
@@ -203,10 +213,15 @@ public sealed partial class CacheServer
          return;
       }
 
+      if (result.Success.IsStored)
+      {
+         PublishKeyInvalidation(key, sessionNodeId);
+      }
+
       CacheFrameCodec.WriteSetResponse(writer, correlationId, result.Success);
    }
 
-   private void HandleDelete(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer)
+   private void HandleDelete(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer, Guid sessionNodeId)
    {
       if (!TryReadSingleKey(body, out var key))
       {
@@ -221,11 +236,16 @@ public sealed partial class CacheServer
          return;
       }
 
+      if (result.Success)
+      {
+         PublishKeyInvalidation(key, sessionNodeId);
+      }
+
       var status = result.Success ? CacheResponseStatus.Ok : CacheResponseStatus.NotFound;
       CacheFrameCodec.WriteEmptyResponse(writer, status, correlationId);
    }
 
-   private void HandleDeleteIfVersion(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer)
+   private void HandleDeleteIfVersion(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer, Guid sessionNodeId)
    {
       if (body.Length < sizeof(long) + sizeof(ushort))
       {
@@ -251,6 +271,11 @@ public sealed partial class CacheServer
          return;
       }
 
+      if (result.Success.Deleted)
+      {
+         PublishKeyInvalidation(key, sessionNodeId);
+      }
+
       CacheFrameCodec.WriteDeleteIfVersionResponse(writer, correlationId, result.Success);
    }
 
@@ -272,7 +297,7 @@ public sealed partial class CacheServer
       CacheFrameCodec.WriteExistsResponse(writer, correlationId, result.Success);
    }
 
-   private void HandleTouch(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer)
+   private void HandleTouch(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer, Guid sessionNodeId)
    {
       if (body.Length < sizeof(long) + sizeof(long) + sizeof(ushort))
       {
@@ -302,10 +327,15 @@ public sealed partial class CacheServer
          return;
       }
 
+      if (result.Success.Found)
+      {
+         PublishKeyInvalidation(key, sessionNodeId);
+      }
+
       CacheFrameCodec.WriteTouchResponse(writer, correlationId, result.Success);
    }
 
-   private void HandleIncrement(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer)
+   private void HandleIncrement(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer, Guid sessionNodeId)
    {
       if (body.Length < sizeof(long) + sizeof(long) + sizeof(ushort))
       {
@@ -334,10 +364,11 @@ public sealed partial class CacheServer
          return;
       }
 
+      PublishKeyInvalidation(key, sessionNodeId);
       CacheFrameCodec.WriteIncrementResponse(writer, correlationId, result.Success);
    }
 
-   private void HandleAddNumber(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer)
+   private void HandleAddNumber(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer, Guid sessionNodeId)
    {
       const int minSize = sizeof(byte) + sizeof(byte) + sizeof(ulong) + sizeof(ulong) + sizeof(long) + sizeof(ushort);
       if (body.Length < minSize)
@@ -374,6 +405,7 @@ public sealed partial class CacheServer
          return;
       }
 
+      PublishKeyInvalidation(key, sessionNodeId);
       CacheFrameCodec.WriteAddNumberResponse(writer, correlationId, result.Success);
    }
 
@@ -388,7 +420,7 @@ public sealed partial class CacheServer
       CacheFrameCodec.WriteStatsResponse(writer, correlationId, _engine.GetStats());
    }
 
-   private void HandleClear(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer)
+   private void HandleClear(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer, Guid sessionNodeId)
    {
       if (!body.IsEmpty)
       {
@@ -407,6 +439,43 @@ public sealed partial class CacheServer
       }
 
       _engine.Clear();
+      PublishClearInvalidation(sessionNodeId);
       CacheFrameCodec.WriteEmptyResponse(writer, CacheResponseStatus.Ok, correlationId);
+   }
+
+   private void PublishKeyInvalidation(ReadOnlySpan<byte> key, Guid originNodeId)
+   {
+      var publisher = _invalidationPublisher;
+      if (publisher is null)
+      {
+         return;
+      }
+
+      try
+      {
+         publisher.PublishKey(key, originNodeId);
+      }
+      catch (Exception ex)
+      {
+         LogInvalidationError(_logger, ex.Message);
+      }
+   }
+
+   private void PublishClearInvalidation(Guid originNodeId)
+   {
+      var publisher = _invalidationPublisher;
+      if (publisher is null)
+      {
+         return;
+      }
+
+      try
+      {
+         publisher.PublishClear(originNodeId);
+      }
+      catch (Exception ex)
+      {
+         LogInvalidationError(_logger, ex.Message);
+      }
    }
 }

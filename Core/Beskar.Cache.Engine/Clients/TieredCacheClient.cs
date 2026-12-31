@@ -20,18 +20,33 @@ public sealed partial class TieredCacheClient : ICacheClient, IInlinePrimitiveCa
    private static readonly CacheError DisposedError = CacheError.Create(CacheErrorCode.Disposed, "Tiered cache client has been disposed.");
 
    private readonly ICacheClient _local;
+   private readonly ICacheEngine? _localEngine;
+
    private readonly IInlinePrimitiveCacheClient? _localInline;
    private readonly ICacheClient _remote;
    private readonly IInlinePrimitiveCacheClient? _remoteInline;
+   private readonly ICacheInvalidationSubscriber? _invalidationSubscriber;
+   private readonly InvalidationHandler? _invalidationHandler;
+
    private readonly TieredCacheOptions _options;
+   private readonly Guid _localNodeId;
+
    private readonly long[] _stripeEpochs = new long[EpochStripeCount];
+   private readonly Lock _serverInstanceLock = new();
+   private readonly SemaphoreSlim? _invalidationGate;
+
+   private Guid _lastServerInstanceId;
+   private int _invalidationConnected;
+   private int _invalidationStarted;
+   private int _invalidationAutoStartQueued;
    private int _disposed;
 
-   /// <summary>Initializes a new <see cref="TieredCacheClient"/> wrapping a local L1 client and remote L2 client.</summary>
+   /// <summary>Initializes a new <see cref="TieredCacheClient"/> wrapping a local L1 client, remote L2 client, and optional invalidation subscriber.</summary>
    public TieredCacheClient(
       ICacheClient local,
       ICacheClient remote,
-      TieredCacheOptions? options = null)
+      TieredCacheOptions? options = null,
+      ICacheInvalidationSubscriber? invalidationSubscriber = null)
    {
       ArgumentNullException.ThrowIfNull(local);
       ArgumentNullException.ThrowIfNull(remote);
@@ -40,9 +55,23 @@ public sealed partial class TieredCacheClient : ICacheClient, IInlinePrimitiveCa
       _options.ValidateAndThrow();
 
       _local = local;
+      _localEngine = (local as InMemoryCacheClient)?.Engine;
       _localInline = local as IInlinePrimitiveCacheClient;
       _remote = remote;
       _remoteInline = remote as IInlinePrimitiveCacheClient;
+      _invalidationSubscriber = invalidationSubscriber;
+      _localNodeId = _options.LocalNodeId;
+
+      if (invalidationSubscriber is not null)
+      {
+         _invalidationHandler = new InvalidationHandler(this);
+         _invalidationGate = new SemaphoreSlim(1, 1);
+         _invalidationConnected = invalidationSubscriber.IsConnected ? 1 : 0;
+      }
+      else
+      {
+         _invalidationConnected = 1;
+      }
    }
 
    /// <summary>Gets the local L1 cache client.</summary>
@@ -50,6 +79,17 @@ public sealed partial class TieredCacheClient : ICacheClient, IInlinePrimitiveCa
 
    /// <summary>Gets the remote L2 cache client.</summary>
    public ICacheClient Remote => _remote;
+
+   /// <summary>Gets this tiered node's 16-byte identity used to suppress self-echo invalidations.</summary>
+   public Guid LocalNodeId => _localNodeId;
+
+   /// <summary>Gets a value indicating whether an attached invalidation subscriber is currently connected (always <c>true</c> if none is configured).</summary>
+   public bool IsInvalidationConnected => _invalidationSubscriber is null || Volatile.Read(ref _invalidationConnected) != 0;
+
+   internal bool IsLocalCacheEnabled =>
+      _invalidationSubscriber is null
+      || _options.DisconnectBehavior == CacheDisconnectBehavior.ServeStaleUntilReconnect
+      || Volatile.Read(ref _invalidationConnected) != 0;
 
    /// <inheritdoc />
    public ValueTask<Result<CacheStats, CacheError>> GetStatsAsync(CancellationToken ct = default)
@@ -101,16 +141,38 @@ public sealed partial class TieredCacheClient : ICacheClient, IInlinePrimitiveCa
 
       try
       {
-         if (_options.DisposeLocalOnDispose)
+         if (_invalidationSubscriber is not null)
          {
-            await _local.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+               await _invalidationSubscriber.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch
+            {
+               // ignored
+            }
+
+            if (_options.DisposeInvalidationSubscriberOnDispose)
+            {
+               await _invalidationSubscriber.DisposeAsync().ConfigureAwait(false);
+            }
          }
       }
       finally
       {
-         if (_options.DisposeRemoteOnDispose)
+         try
          {
-            await _remote.DisposeAsync().ConfigureAwait(false);
+            if (_options.DisposeLocalOnDispose)
+            {
+               await _local.DisposeAsync().ConfigureAwait(false);
+            }
+         }
+         finally
+         {
+            if (_options.DisposeRemoteOnDispose)
+            {
+               await _remote.DisposeAsync().ConfigureAwait(false);
+            }
          }
       }
    }

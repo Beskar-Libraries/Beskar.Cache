@@ -30,8 +30,10 @@ public sealed partial class CacheServer : IAsyncDisposable
    private readonly CacheServerOptions _options;
    private readonly InFlightMemoryThrottle _memoryThrottle;
    private readonly ILogger<CacheServer> _logger;
+   private readonly ICacheInvalidationPublisher? _invalidationPublisher;
    private readonly bool _ownsEngine;
    private readonly bool _ownsListener;
+   private readonly bool _ownsInvalidationPublisher;
    private readonly int _maxFrameBodyBytes;
    private readonly bool _allowClear;
    private readonly TimeSpan _handshakeTimeout;
@@ -51,7 +53,9 @@ public sealed partial class CacheServer : IAsyncDisposable
       CacheServerOptions? options = null,
       ILogger<CacheServer>? logger = null,
       bool ownsEngine = false,
-      bool ownsListener = true)
+      bool ownsListener = true,
+      ICacheInvalidationPublisher? invalidationPublisher = null,
+      bool ownsInvalidationPublisher = false)
    {
       ArgumentNullException.ThrowIfNull(listener);
       ArgumentNullException.ThrowIfNull(engine);
@@ -64,8 +68,10 @@ public sealed partial class CacheServer : IAsyncDisposable
       _shardedEngine = engine as ShardedCacheEngine;
       _memoryThrottle = new InFlightMemoryThrottle(_options.MaxInFlightScratchBytes);
       _logger = logger ?? NullLogger<CacheServer>.Instance;
+      _invalidationPublisher = invalidationPublisher;
       _ownsEngine = ownsEngine;
       _ownsListener = ownsListener;
+      _ownsInvalidationPublisher = ownsInvalidationPublisher;
       _maxFrameBodyBytes = _options.MaxFrameBodyBytes;
       _allowClear = _options.AllowClear;
       _handshakeTimeout = _options.HandshakeTimeout;
@@ -95,7 +101,9 @@ public sealed partial class CacheServer : IAsyncDisposable
       CacheServerOptions? serverOptions = null,
       CacheEngineOptions? engineOptions = null,
       TcpTransportOptions? tcpOptions = null,
-      ILogger<CacheServer>? logger = null)
+      ILogger<CacheServer>? logger = null,
+      ICacheInvalidationPublisher? invalidationPublisher = null,
+      bool ownsInvalidationPublisher = false)
    {
       ArgumentNullException.ThrowIfNull(endPoint);
 
@@ -108,7 +116,15 @@ public sealed partial class CacheServer : IAsyncDisposable
       var ownsEngine = engine is null;
       var effectiveEngine = engine ?? new ShardedCacheEngine(engineOptions);
 
-      return new CacheServer(listener, effectiveEngine, serverOptions, logger, ownsEngine, ownsListener: true);
+      return new CacheServer(
+         listener,
+         effectiveEngine,
+         serverOptions,
+         logger,
+         ownsEngine,
+         ownsListener: true,
+         invalidationPublisher,
+         ownsInvalidationPublisher);
    }
 
    /// <summary>Creates a <see cref="CacheServer"/> bound to an in-memory transport address using <see cref="MemoryNetworkListener"/>.</summary>
@@ -118,7 +134,9 @@ public sealed partial class CacheServer : IAsyncDisposable
       CacheServerOptions? serverOptions = null,
       CacheEngineOptions? engineOptions = null,
       MemoryTransportOptions? memoryOptions = null,
-      ILogger<CacheServer>? logger = null)
+      ILogger<CacheServer>? logger = null,
+      ICacheInvalidationPublisher? invalidationPublisher = null,
+      bool ownsInvalidationPublisher = false)
    {
       ArgumentException.ThrowIfNullOrWhiteSpace(address);
 
@@ -126,7 +144,15 @@ public sealed partial class CacheServer : IAsyncDisposable
       var ownsEngine = engine is null;
       var effectiveEngine = engine ?? new ShardedCacheEngine(engineOptions);
 
-      return new CacheServer(listener, effectiveEngine, serverOptions, logger, ownsEngine, ownsListener: true);
+      return new CacheServer(
+         listener,
+         effectiveEngine,
+         serverOptions,
+         logger,
+         ownsEngine,
+         ownsListener: true,
+         invalidationPublisher,
+         ownsInvalidationPublisher);
    }
 
    /// <summary>Binds the listener and begins accepting binary cache client sessions.</summary>
@@ -156,6 +182,18 @@ public sealed partial class CacheServer : IAsyncDisposable
          }
 
          return CacheError.Create(CacheErrorCode.InvalidOperation, "Cache server was stopped or disposed while starting.");
+      }
+
+      if (_invalidationPublisher is not null)
+      {
+         try
+         {
+            await _invalidationPublisher.StartAsync(ct).ConfigureAwait(false);
+         }
+         catch (Exception ex)
+         {
+            LogInvalidationError(_logger, ex.Message);
+         }
       }
 
       var runCts = new CancellationTokenSource();
@@ -241,6 +279,18 @@ public sealed partial class CacheServer : IAsyncDisposable
          }
       }
 
+      if (_invalidationPublisher is not null)
+      {
+         try
+         {
+            await _invalidationPublisher.StopAsync(ct).ConfigureAwait(false);
+         }
+         catch
+         {
+            // ignored
+         }
+      }
+
       runCts?.Dispose();
       LogServerStopped(_logger, _listener.LocalAddress);
    }
@@ -263,9 +313,19 @@ public sealed partial class CacheServer : IAsyncDisposable
          }
          finally
          {
-            if (_ownsEngine)
+            try
             {
-               _engine.Dispose();
+               if (_ownsInvalidationPublisher && _invalidationPublisher is not null)
+               {
+                  await _invalidationPublisher.DisposeAsync().ConfigureAwait(false);
+               }
+            }
+            finally
+            {
+               if (_ownsEngine)
+               {
+                  _engine.Dispose();
+               }
             }
          }
       }

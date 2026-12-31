@@ -1,3 +1,4 @@
+using Beskar.Cache.Contracts.Enums;
 using Beskar.Validation.Contracts.Attributes;
 using Beskar.Validation.Engine;
 
@@ -21,6 +22,22 @@ public sealed partial class TieredCacheOptions
 
    /// <summary>Gets or sets whether disposing the tiered client also disposes the L2 client.</summary>
    public bool DisposeRemoteOnDispose { get; set; } = true;
+
+   /// <summary>Gets or sets whether disposing the tiered client also disposes an attached invalidation subscriber.</summary>
+   public bool DisposeInvalidationSubscriberOnDispose { get; set; } = true;
+
+   /// <summary>
+   /// Gets or sets this node's 16-byte identity used to ignore self-originated remote invalidations
+   /// when paired with a matching remote client node identifier.
+   /// </summary>
+   public Guid LocalNodeId { get; set; }
+
+   /// <summary>
+   /// Gets or sets how local L1 caching behaves when an attached invalidation subscriber is disconnected.
+   /// Defaults to <see cref="CacheDisconnectBehavior.BypassAndFlush"/>.
+   /// </summary>
+   [DefinedEnum]
+   public CacheDisconnectBehavior DisconnectBehavior { get; set; } = CacheDisconnectBehavior.BypassAndFlush;
 
    /// <summary>Gets or sets the clock provider used when capping remaining remote TTLs for L1 backfill.</summary>
    [NotNull]

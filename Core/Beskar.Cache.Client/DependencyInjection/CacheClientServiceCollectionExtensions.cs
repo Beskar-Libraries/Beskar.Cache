@@ -112,15 +112,61 @@ public static class CacheClientServiceCollectionExtensions
 
          services.TryAddSingleton<ICacheClient>(sp =>
          {
+            var subscriber = sp.GetService<ICacheInvalidationSubscriber>();
+            var effectiveRemoteOptions = remoteOptions;
+            var effectiveTieredOptions = tieredOptions;
+
+            if (subscriber is not null)
+            {
+               var sharedNodeId = tieredOptions.LocalNodeId != Guid.Empty
+                  ? tieredOptions.LocalNodeId
+                  : remoteOptions.ClientNodeId != Guid.Empty
+                     ? remoteOptions.ClientNodeId
+                     : Guid.CreateVersion7();
+
+               if (remoteOptions.ClientNodeId != sharedNodeId)
+               {
+                  effectiveRemoteOptions = new RemoteCacheClientOptions
+                  {
+                     ConnectTimeout = remoteOptions.ConnectTimeout,
+                     OperationTimeout = remoteOptions.OperationTimeout,
+                     AutoReconnect = remoteOptions.AutoReconnect,
+                     ConnectionPoolSize = remoteOptions.ConnectionPoolSize,
+                     MaxWriteBatchSize = remoteOptions.MaxWriteBatchSize,
+                     MaxInFlightRequests = remoteOptions.MaxInFlightRequests,
+                     MaxFrameBodyBytes = remoteOptions.MaxFrameBodyBytes,
+                     MaxKeyLengthBytes = remoteOptions.MaxKeyLengthBytes,
+                     AuthToken = remoteOptions.AuthToken,
+                     ClientNodeId = sharedNodeId,
+                     TimeProvider = remoteOptions.TimeProvider
+                  };
+               }
+
+               if (tieredOptions.LocalNodeId != sharedNodeId || tieredOptions.DisposeInvalidationSubscriberOnDispose)
+               {
+                  effectiveTieredOptions = new TieredCacheOptions
+                  {
+                     MaxLocalTimeToLive = tieredOptions.MaxLocalTimeToLive,
+                     PopulateLocalOnWrite = tieredOptions.PopulateLocalOnWrite,
+                     DisposeLocalOnDispose = tieredOptions.DisposeLocalOnDispose,
+                     DisposeRemoteOnDispose = tieredOptions.DisposeRemoteOnDispose,
+                     LocalNodeId = sharedNodeId,
+                     DisconnectBehavior = tieredOptions.DisconnectBehavior,
+                     DisposeInvalidationSubscriberOnDispose = false,
+                     TimeProvider = tieredOptions.TimeProvider
+                  };
+               }
+            }
+
             var local = new InMemoryCacheClient(new ShardedCacheEngine(localOptions), ownsEngine: true);
             var remote = RemoteCacheClient.CreateTcp(
                host,
                port,
-               remoteOptions,
+               effectiveRemoteOptions,
                tcpOptions,
                sp.GetService<ILogger<RemoteCacheClient>>());
 
-            return new TieredCacheClient(local, remote, tieredOptions);
+            return new TieredCacheClient(local, remote, effectiveTieredOptions, subscriber);
          });
          services.TryAddSingleton<CacheSingleFlight>();
 

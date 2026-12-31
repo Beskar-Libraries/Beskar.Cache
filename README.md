@@ -37,12 +37,14 @@
 | [`Beskar.Cache.Engine`](https://www.nuget.org/packages/Beskar.Cache.Engine) | [![NuGet](https://img.shields.io/nuget/v/Beskar.Cache.Engine.svg)](https://www.nuget.org/packages/Beskar.Cache.Engine) | `ShardedCacheEngine` (SIEVE + P2C), `InMemoryCacheClient`, `TieredCacheClient`, `CacheSingleFlight` |
 | [`Beskar.Cache.Client`](https://www.nuget.org/packages/Beskar.Cache.Client) | [![NuGet](https://img.shields.io/nuget/v/Beskar.Cache.Client.svg)](https://www.nuget.org/packages/Beskar.Cache.Client) | Multiplexed `RemoteCacheClient` (slot-affinitized lanes, adaptive pipelining) and client/tiered DI |
 | [`Beskar.Cache.Server`](https://www.nuget.org/packages/Beskar.Cache.Server) | [![NuGet](https://img.shields.io/nuget/v/Beskar.Cache.Server.svg)](https://www.nuget.org/packages/Beskar.Cache.Server) | `CacheServer` (TCP/TLS/Memory), auth, scratch throttling, and host DI |
+| [`Beskar.Cache.Mqtt`](https://www.nuget.org/packages/Beskar.Cache.Mqtt) | [![NuGet](https://img.shields.io/nuget/v/Beskar.Cache.Mqtt.svg)](https://www.nuget.org/packages/Beskar.Cache.Mqtt) | Optional MQTT v5.0 centralized L1 invalidation publisher and subscriber adapter (`Beskar.Mqtt.Client`) |
 | `Beskar.Cache.Host` | *(repo executable)* | Standalone `beskar-cache` TCP server binary |
 
 ```powershell
 dotnet add package Beskar.Cache.Engine   # In-memory + generator
 dotnet add package Beskar.Cache.Client   # Remote TCP/TLS + Tiered L1+L2 + generator
 dotnet add package Beskar.Cache.Server   # Embeddable TCP/TLS server
+dotnet add package Beskar.Cache.Mqtt     # Optional MQTT v5.0 L1 invalidation backplane
 ```
 
 ## Quick Start
@@ -146,6 +148,7 @@ builder.Services.AddBeskarTieredTcpCacheClient(
 - [Engine, SIEVE Eviction, Primitives & Math](Documentation/Engine.md)
 - [Clients, Pipelining, Tiered L1+L2 & Single-Flight](Documentation/Client.md)
 - [Server, Standalone Host, Security & Metrics](Documentation/ServerAndHost.md)
+- [MQTT v5.0 Multi-Node L1 Invalidation (`Beskar.Cache.Mqtt`)](Documentation/MqttInvalidation.md)
 - [Source Generator (`[CacheKey]`, `[CacheCodec]`, `BCG0001`-`BCG0014`)](Documentation/SourceGenerator.md)
 
 ## Running Locally

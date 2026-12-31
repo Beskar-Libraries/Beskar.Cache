@@ -9,6 +9,7 @@
 
    <ItemGroup>
       <ProjectReference Include="..\..\Core\Beskar.Cache.Server\Beskar.Cache.Server.csproj" />
+      <ProjectReference Include="..\..\Adapters\Beskar.Cache.Mqtt\Beskar.Cache.Mqtt.csproj" />
    </ItemGroup>
 
    <ItemGroup>

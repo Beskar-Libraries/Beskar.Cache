@@ -54,7 +54,8 @@ public static class CacheServerServiceCollectionExtensions
             sp.GetRequiredService<ICacheEngine>(),
             sp.GetRequiredService<CacheServerOptions>(),
             tcpOptions: tcpOptions,
-            logger: sp.GetService<ILogger<Server.CacheServer>>()));
+            logger: sp.GetService<ILogger<Server.CacheServer>>(),
+            invalidationPublisher: sp.GetService<ICacheInvalidationPublisher>()));
          services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, CacheServerHostedService>());
 
          return services;
@@ -89,7 +90,8 @@ public static class CacheServerServiceCollectionExtensions
             sp.GetRequiredService<ICacheEngine>(),
             sp.GetRequiredService<CacheServerOptions>(),
             memoryOptions: memoryOptions,
-            logger: sp.GetService<ILogger<Server.CacheServer>>()));
+            logger: sp.GetService<ILogger<Server.CacheServer>>(),
+            invalidationPublisher: sp.GetService<ICacheInvalidationPublisher>()));
          services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, CacheServerHostedService>());
 
          return services;

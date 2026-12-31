@@ -9,23 +9,28 @@ internal sealed class InterceptingCacheClient : ICacheClient
    private readonly ICacheClient _inner;
    private readonly Func<string, ReadOnlyMemory<byte>, CacheEntryOptions, Task>? _onAfterSet;
    private readonly Func<string, Task>? _onAfterDelete;
+   private readonly Func<string, CancellationToken, ValueTask<Result<CacheGetResult, CacheError>>>? _onGetString;
    private readonly bool _throwOnDispose;
 
    public InterceptingCacheClient(
       ICacheClient inner,
       Func<string, ReadOnlyMemory<byte>, CacheEntryOptions, Task>? onAfterSet = null,
       Func<string, Task>? onAfterDelete = null,
-      bool throwOnDispose = false)
+      bool throwOnDispose = false,
+      Func<string, CancellationToken, ValueTask<Result<CacheGetResult, CacheError>>>? onGetString = null)
    {
       _inner = inner;
       _onAfterSet = onAfterSet;
       _onAfterDelete = onAfterDelete;
       _throwOnDispose = throwOnDispose;
+      _onGetString = onGetString;
    }
 
    public ValueTask<Result<CacheGetResult, CacheError>> GetAsync(string key, CancellationToken ct = default)
    {
-      return _inner.GetAsync(key, ct);
+      return _onGetString is not null
+         ? _onGetString(key, ct)
+         : _inner.GetAsync(key, ct);
    }
 
    public ValueTask<Result<CacheGetResult, CacheError>> GetAsync(ReadOnlyMemory<byte> key, CancellationToken ct = default)

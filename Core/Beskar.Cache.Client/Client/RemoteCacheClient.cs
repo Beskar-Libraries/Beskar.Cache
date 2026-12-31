@@ -57,22 +57,30 @@ public sealed partial class RemoteCacheClient : ICacheClient, IInlinePrimitiveCa
    private readonly Func<INetworkClient> _clientFactory;
    private readonly ILogger<RemoteCacheClient> _logger;
    private readonly TimeProvider _timeProvider;
+
    private readonly bool _useSystemCoarseClock;
    private readonly byte[]? _authTokenBytes;
+
    private readonly ConnectionLane[] _lanes;
    private readonly SemaphoreSlim _inFlightGate;
    private readonly CoreShardedObjectPool<PendingCacheRequest> _requestPool;
    private readonly DisposableCoreShardedObjectPool<RentedFrameWriter> _frameWriterPool;
+
    private readonly Action<RentedFrameWriter> _returnFrameWriterCallback;
    private readonly Action<ActiveCacheConnection> _executeScheduledDrainCallback;
+
    private readonly CancellationTokenSource _disposeCts = new();
    private readonly ITimer _deadlineSweepTimer;
+
    private readonly TimeSpan _connectTimeout;
    private readonly TimeSpan _operationTimeout;
+
    private readonly int _maxFrameBodyBytes;
    private readonly int _maxKeyLengthBytes;
    private readonly int _maxWriteBatchSize;
    private readonly bool _autoReconnect;
+
+   private readonly Guid _clientNodeId;
 
    private CacheNodeMetadata? _nodeMetadata;
    private uint _nextCorrelationId;
@@ -126,6 +134,7 @@ public sealed partial class RemoteCacheClient : ICacheClient, IInlinePrimitiveCa
       _maxKeyLengthBytes = resolvedOptions.MaxKeyLengthBytes;
       _maxWriteBatchSize = resolvedOptions.MaxWriteBatchSize;
       _autoReconnect = resolvedOptions.AutoReconnect;
+      _clientNodeId = resolvedOptions.ClientNodeId;
 
       _inFlightGate = new SemaphoreSlim(resolvedOptions.MaxInFlightRequests, resolvedOptions.MaxInFlightRequests);
       _lanes = new ConnectionLane[resolvedOptions.ConnectionPoolSize];
@@ -192,6 +201,9 @@ public sealed partial class RemoteCacheClient : ICacheClient, IInlinePrimitiveCa
 
    /// <summary>Gets the server node metadata negotiated during the most recent <c>Hello</c> handshake.</summary>
    public CacheNodeMetadata? NodeMetadata => _nodeMetadata;
+
+   /// <summary>Gets the client node identifier advertised during <c>Hello</c> handshakes (<see cref="Guid.Empty"/> if omitted).</summary>
+   public Guid ClientNodeId => _clientNodeId;
 
    /// <summary>Gets a value indicating whether at least one pooled connection lane is currently open.</summary>
    public bool IsConnected

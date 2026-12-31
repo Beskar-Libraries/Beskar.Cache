@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
+using Beskar.Cache.Mqtt.DependencyInjection;
 using Beskar.Cache.Server.DependencyInjection;
+using Beskar.Mqtt.Protocol.Enums;
 using Microsoft.Extensions.Hosting;
 using HostFactory = Microsoft.Extensions.Hosting.Host;
 
@@ -30,6 +32,22 @@ internal static class Program
       var endPoint = new IPEndPoint(config.BindAddress, config.Port);
       var builder = HostFactory.CreateApplicationBuilder(args);
 
+      if (config.MqttHost is not null)
+      {
+         builder.Services.AddBeskarMqttCacheInvalidationPublisher(mqtt =>
+         {
+            mqtt.Host = config.MqttHost;
+            mqtt.Port = config.MqttPort;
+            mqtt.Topic = config.MqttTopic;
+            mqtt.Username = config.MqttUsername;
+            mqtt.Password = config.MqttPassword;
+            mqtt.UseTls = config.MqttUseTls;
+            mqtt.QualityOfService = config.MqttQos == 0
+               ? QualityOfServiceType.AtMostOnce
+               : QualityOfServiceType.AtLeastOnce;
+         });
+      }
+
       builder.Services.AddBeskarCacheTcpServer(
          endPoint,
          configureEngine: engine =>
@@ -50,9 +68,13 @@ internal static class Program
 
       using var host = builder.Build();
 
+      var mqttSummary = config.MqttHost is not null
+         ? string.Create(CultureInfo.InvariantCulture, $"Enabled ({config.MqttHost}:{config.MqttPort} '{config.MqttTopic}')")
+         : "Disabled";
+
       Console.WriteLine(string.Create(
          CultureInfo.InvariantCulture,
-         $"Beskar.Cache Host starting on {endPoint} | Shards={config.ShardCount} | MaxMemory={config.MaxMemoryMegabytes} MiB | Auth={(config.AuthToken is not null ? "Enabled" : "Disabled")} | Clear={(config.AllowClear ? "Allowed" : "Disabled")} | Eviction={config.EvictionPolicy}"));
+         $"Beskar.Cache Host starting on {endPoint} | Shards={config.ShardCount} | MaxMemory={config.MaxMemoryMegabytes} MiB | Auth={(config.AuthToken is not null ? "Enabled" : "Disabled")} | Clear={(config.AllowClear ? "Allowed" : "Disabled")} | Mqtt={mqttSummary} | Eviction={config.EvictionPolicy}"));
 
       await host.RunAsync().ConfigureAwait(false);
       return 0;
@@ -73,5 +95,12 @@ internal static class Program
       Console.WriteLine("  --allow-clear                  Permit Clear commands (default: disabled, env: BESKAR_CACHE_ALLOW_CLEAR)");
       Console.WriteLine("  --disallow-clear               Explicitly disable Clear commands");
       Console.WriteLine("  --reject-on-full               Fail closed with MemoryLimitExceeded instead of SIEVE eviction");
+      Console.WriteLine("  --mqtt-host <host>             Optional MQTT v5.0 broker host for L1 invalidations (env: BESKAR_CACHE_MQTT_HOST)");
+      Console.WriteLine("  --mqtt-port <port>             MQTT broker port (default: 1883, env: BESKAR_CACHE_MQTT_PORT)");
+      Console.WriteLine("  --mqtt-topic <topic>           MQTT invalidation topic (default: beskar/cache/inv, env: BESKAR_CACHE_MQTT_TOPIC)");
+      Console.WriteLine("  --mqtt-username <user>         Optional MQTT broker username (env: BESKAR_CACHE_MQTT_USERNAME)");
+      Console.WriteLine("  --mqtt-password <pass>         Optional MQTT broker password (env: BESKAR_CACHE_MQTT_PASSWORD)");
+      Console.WriteLine("  --mqtt-tls                     Enable TLS for MQTT broker connections (env: BESKAR_CACHE_MQTT_TLS)");
+      Console.WriteLine("  --mqtt-qos <0|1>               MQTT QoS level for invalidations (default: 1, env: BESKAR_CACHE_MQTT_QOS)");
    }
 }

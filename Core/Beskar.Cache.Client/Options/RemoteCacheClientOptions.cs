@@ -52,6 +52,12 @@ public sealed partial class RemoteCacheClientOptions
    [MaxLength(ushort.MaxValue, Mode = StringLengthMode.Utf8Bytes)]
    public string? AuthToken { get; set; }
 
+   /// <summary>
+   /// Gets or sets an optional 16-byte client node identifier advertised in the binary <c>Hello</c> handshake
+   /// so centralized invalidation publishers can tag mutations with this node's origin identity.
+   /// </summary>
+   public Guid ClientNodeId { get; set; }
+
    /// <summary>Gets or sets the clock provider used for operation deadline sweeping and deterministic timeout testing.</summary>
    [NotNull]
    public TimeProvider TimeProvider { get; set; } = TimeProvider.System;

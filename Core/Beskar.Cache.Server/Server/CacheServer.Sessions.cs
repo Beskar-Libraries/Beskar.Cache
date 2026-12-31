@@ -78,6 +78,7 @@ public sealed partial class CacheServer
    private async Task RunSessionAsync(INetworkSession session, CancellationToken ct)
    {
       var isAuthenticated = _authTokenBytes is null;
+      var sessionNodeId = Guid.Empty;
       CancellationTokenSource? handshakeCts = null;
 
       if (!isAuthenticated && _handshakeTimeout > TimeSpan.Zero)
@@ -124,7 +125,7 @@ public sealed partial class CacheServer
                   break;
                }
 
-               DispatchFrame(header, body, writer, ref isAuthenticated, ref closeSession);
+               DispatchFrame(header, body, writer, ref isAuthenticated, ref sessionNodeId, ref closeSession);
                CacheServerMetrics.RecordRequestProcessed();
                wroteAnyResponse = true;
 
@@ -198,11 +199,12 @@ public sealed partial class CacheServer
       ReadOnlySequence<byte> body,
       PipeWriter writer,
       ref bool isAuthenticated,
+      ref Guid sessionNodeId,
       ref bool closeSession)
    {
       if (body.IsSingleSegment)
       {
-         DispatchFrameSpan(header, body.FirstSpan, writer, ref isAuthenticated, ref closeSession);
+         DispatchFrameSpan(header, body.FirstSpan, writer, ref isAuthenticated, ref sessionNodeId, ref closeSession);
          return;
       }
 
@@ -211,7 +213,7 @@ public sealed partial class CacheServer
       {
          Span<byte> stackBody = stackalloc byte[length];
          body.CopyTo(stackBody);
-         DispatchFrameSpan(header, stackBody, writer, ref isAuthenticated, ref closeSession);
+         DispatchFrameSpan(header, stackBody, writer, ref isAuthenticated, ref sessionNodeId, ref closeSession);
          return;
       }
 
@@ -229,7 +231,7 @@ public sealed partial class CacheServer
       {
          using var rented = new SpanOwner<byte>(length, clearArray: false);
          body.CopyTo(rented.Span);
-         DispatchFrameSpan(header, rented.Span, writer, ref isAuthenticated, ref closeSession);
+         DispatchFrameSpan(header, rented.Span, writer, ref isAuthenticated, ref sessionNodeId, ref closeSession);
       }
       finally
       {
@@ -242,12 +244,13 @@ public sealed partial class CacheServer
       ReadOnlySpan<byte> body,
       PipeWriter writer,
       ref bool isAuthenticated,
+      ref Guid sessionNodeId,
       ref bool closeSession)
    {
       var opCode = header.OpCode;
       if (opCode == CacheOpCode.Hello)
       {
-         HandleHello(header.CorrelationId, body, writer, ref isAuthenticated, ref closeSession);
+         HandleHello(header.CorrelationId, body, writer, ref isAuthenticated, ref sessionNodeId, ref closeSession);
          return;
       }
 
@@ -273,15 +276,15 @@ public sealed partial class CacheServer
             break;
 
          case CacheOpCode.Set:
-            HandleSet(header.CorrelationId, body, writer);
+            HandleSet(header.CorrelationId, body, writer, sessionNodeId);
             break;
 
          case CacheOpCode.Delete:
-            HandleDelete(header.CorrelationId, body, writer);
+            HandleDelete(header.CorrelationId, body, writer, sessionNodeId);
             break;
 
          case CacheOpCode.DeleteIfVersion:
-            HandleDeleteIfVersion(header.CorrelationId, body, writer);
+            HandleDeleteIfVersion(header.CorrelationId, body, writer, sessionNodeId);
             break;
 
          case CacheOpCode.Exists:
@@ -289,15 +292,15 @@ public sealed partial class CacheServer
             break;
 
          case CacheOpCode.Touch:
-            HandleTouch(header.CorrelationId, body, writer);
+            HandleTouch(header.CorrelationId, body, writer, sessionNodeId);
             break;
 
          case CacheOpCode.Increment:
-            HandleIncrement(header.CorrelationId, body, writer);
+            HandleIncrement(header.CorrelationId, body, writer, sessionNodeId);
             break;
 
          case CacheOpCode.AddNumber:
-            HandleAddNumber(header.CorrelationId, body, writer);
+            HandleAddNumber(header.CorrelationId, body, writer, sessionNodeId);
             break;
 
          case CacheOpCode.GetMany:
@@ -305,7 +308,7 @@ public sealed partial class CacheServer
             break;
 
          case CacheOpCode.DeleteMany:
-            HandleDeleteMany(header.CorrelationId, body, writer);
+            HandleDeleteMany(header.CorrelationId, body, writer, sessionNodeId);
             break;
 
          case CacheOpCode.Stats:
@@ -313,7 +316,7 @@ public sealed partial class CacheServer
             break;
 
          case CacheOpCode.Clear:
-            HandleClear(header.CorrelationId, body, writer);
+            HandleClear(header.CorrelationId, body, writer, sessionNodeId);
             break;
 
          default:
