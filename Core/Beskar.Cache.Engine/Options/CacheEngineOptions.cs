@@ -1,12 +1,13 @@
 using System.Numerics;
 using Beskar.Cache.Contracts.Enums;
+using Beskar.Cache.Engine.Engine;
 using Beskar.Validation.Contracts.Attributes;
 using Beskar.Validation.Engine;
 
 namespace Beskar.Cache.Engine.Options;
 
 /// <summary>
-/// Configures sharding, memory bounds, eviction, and expiration scanning for <see cref="ShardedCacheEngine"/>.
+/// Configures sharding, memory bounds, eviction, and expiration scanning for <see cref="Engine.ShardedCacheEngine"/>.
 /// </summary>
 [Validate]
 public sealed partial class CacheEngineOptions
