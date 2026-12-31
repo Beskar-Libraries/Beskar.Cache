@@ -80,7 +80,7 @@ public sealed partial class TieredCacheClient
 
                if (Volatile.Read(ref _stripeEpochs[stripe]) != missingEpochs[i])
                {
-                  _ = await _local.DeleteAsync(missingKey, ct).ConfigureAwait(false);
+                  _ = await _local.DeleteAsync(missingKey, CancellationToken.None).ConfigureAwait(false);
                }
             }
          }
@@ -111,7 +111,7 @@ public sealed partial class TieredCacheClient
          Interlocked.Increment(ref _stripeEpochs[GetStripeIndex(keys[i])]);
       }
 
-      _ = await _local.DeleteManyAsync(keys, ct).ConfigureAwait(false);
+      _ = await _local.DeleteManyAsync(keys, CancellationToken.None).ConfigureAwait(false);
       var remoteResult = await _remote.DeleteManyAsync(keys, ct).ConfigureAwait(false);
 
       for (var i = 0; i < keys.Count; i++)
@@ -119,7 +119,7 @@ public sealed partial class TieredCacheClient
          Interlocked.Increment(ref _stripeEpochs[GetStripeIndex(keys[i])]);
       }
 
-      _ = await _local.DeleteManyAsync(keys, ct).ConfigureAwait(false);
+      _ = await _local.DeleteManyAsync(keys, CancellationToken.None).ConfigureAwait(false);
       return remoteResult;
    }
 }

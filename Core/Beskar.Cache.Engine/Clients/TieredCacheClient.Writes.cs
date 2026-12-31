@@ -18,7 +18,7 @@ public sealed partial class TieredCacheClient
       }
 
       var stripe = GetStripeIndex(key);
-      Interlocked.Increment(ref _stripeEpochs[stripe]);
+      var epochBeforeL2 = Interlocked.Increment(ref _stripeEpochs[stripe]);
 
       var l2 = await _remote.SetAsync(key, value, options, ct).ConfigureAwait(false);
       if (l2.Failed)
@@ -28,13 +28,13 @@ public sealed partial class TieredCacheClient
 
       var epochAfterL2 = Interlocked.Increment(ref _stripeEpochs[stripe]);
 
-      if (l2.Success.IsStored && _options.PopulateLocalOnWrite)
+      if (l2.Success.IsStored && _options.PopulateLocalOnWrite && epochAfterL2 == epochBeforeL2 + 1)
       {
          await PopulateLocalFencedStringAsync(key, value, options, stripe, epochAfterL2, ct).ConfigureAwait(false);
       }
       else
       {
-         _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+         _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
       }
 
       return l2;
@@ -53,7 +53,7 @@ public sealed partial class TieredCacheClient
       }
 
       var stripe = GetStripeIndex(key.Span);
-      Interlocked.Increment(ref _stripeEpochs[stripe]);
+      var epochBeforeL2 = Interlocked.Increment(ref _stripeEpochs[stripe]);
 
       var l2 = await _remote.SetAsync(key, value, options, ct).ConfigureAwait(false);
       if (l2.Failed)
@@ -63,13 +63,13 @@ public sealed partial class TieredCacheClient
 
       var epochAfterL2 = Interlocked.Increment(ref _stripeEpochs[stripe]);
 
-      if (l2.Success.IsStored && _options.PopulateLocalOnWrite)
+      if (l2.Success.IsStored && _options.PopulateLocalOnWrite && epochAfterL2 == epochBeforeL2 + 1)
       {
          await PopulateLocalFencedBytesAsync(key, value, options, stripe, epochAfterL2, ct).ConfigureAwait(false);
       }
       else
       {
-         _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+         _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
       }
 
       return l2;
@@ -88,7 +88,7 @@ public sealed partial class TieredCacheClient
       }
 
       var stripe = GetStripeIndex(key);
-      Interlocked.Increment(ref _stripeEpochs[stripe]);
+      var epochBeforeL2 = Interlocked.Increment(ref _stripeEpochs[stripe]);
 
       Result<CacheSetResult, CacheError> l2;
       if (_remoteInline is not null)
@@ -108,7 +108,7 @@ public sealed partial class TieredCacheClient
 
       var epochAfterL2 = Interlocked.Increment(ref _stripeEpochs[stripe]);
 
-      if (l2.Success.IsStored && _options.PopulateLocalOnWrite)
+      if (l2.Success.IsStored && _options.PopulateLocalOnWrite && epochAfterL2 == epochBeforeL2 + 1)
       {
          if (Volatile.Read(ref _stripeEpochs[stripe]) == epochAfterL2)
          {
@@ -126,17 +126,17 @@ public sealed partial class TieredCacheClient
 
             if (Volatile.Read(ref _stripeEpochs[stripe]) != epochAfterL2)
             {
-               _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+               _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
             }
          }
          else
          {
-            _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+            _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
          }
       }
       else
       {
-         _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+         _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
       }
 
       return l2;
@@ -152,11 +152,11 @@ public sealed partial class TieredCacheClient
 
       var stripe = GetStripeIndex(key);
       Interlocked.Increment(ref _stripeEpochs[stripe]);
-      _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+      _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
 
       var remoteResult = await _remote.DeleteAsync(key, ct).ConfigureAwait(false);
       Interlocked.Increment(ref _stripeEpochs[stripe]);
-      _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+      _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
 
       return remoteResult;
    }
@@ -171,11 +171,11 @@ public sealed partial class TieredCacheClient
 
       var stripe = GetStripeIndex(key.Span);
       Interlocked.Increment(ref _stripeEpochs[stripe]);
-      _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+      _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
 
       var remoteResult = await _remote.DeleteAsync(key, ct).ConfigureAwait(false);
       Interlocked.Increment(ref _stripeEpochs[stripe]);
-      _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+      _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
 
       return remoteResult;
    }
@@ -195,10 +195,10 @@ public sealed partial class TieredCacheClient
       Interlocked.Increment(ref _stripeEpochs[stripe]);
 
       var remoteResult = await _remote.DeleteIfVersionAsync(key, expectedVersion, ct).ConfigureAwait(false);
-      if (remoteResult.HasValue && (remoteResult.Success.Deleted || !remoteResult.Success.ConditionNotMet))
+      if (remoteResult.HasValue)
       {
          Interlocked.Increment(ref _stripeEpochs[stripe]);
-         _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+         _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
       }
 
       return remoteResult;
@@ -217,12 +217,12 @@ public sealed partial class TieredCacheClient
       }
 
       var stripe = GetStripeIndex(key);
-      Interlocked.Increment(ref _stripeEpochs[stripe]);
+      var epochBeforeL2 = Interlocked.Increment(ref _stripeEpochs[stripe]);
 
       var remoteResult = await _remote.TouchAsync(key, timeToLive, slidingExpiration, ct).ConfigureAwait(false);
       var epochAfterL2 = Interlocked.Increment(ref _stripeEpochs[stripe]);
 
-      if (remoteResult.HasValue && remoteResult.Success.Found)
+      if (remoteResult.HasValue && remoteResult.Success.Found && epochAfterL2 == epochBeforeL2 + 1)
       {
          var l1Ttl = ComputeLocalBackfillTtl(remoteResult.Success.ExpiresAtUtcTicks);
          if (l1Ttl > TimeSpan.Zero && Volatile.Read(ref _stripeEpochs[stripe]) == epochAfterL2)
@@ -230,17 +230,17 @@ public sealed partial class TieredCacheClient
             _ = await _local.TouchAsync(key, l1Ttl, null, ct).ConfigureAwait(false);
             if (Volatile.Read(ref _stripeEpochs[stripe]) != epochAfterL2)
             {
-               _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+               _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
             }
          }
          else
          {
-            _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+            _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
          }
       }
       else if (remoteResult.HasValue)
       {
-         _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+         _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
       }
 
       return remoteResult;
@@ -260,11 +260,11 @@ public sealed partial class TieredCacheClient
 
       var stripe = GetStripeIndex(key);
       Interlocked.Increment(ref _stripeEpochs[stripe]);
-      _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+      _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
 
       var remoteResult = await _remote.IncrementAsync(key, delta, timeToLive, ct).ConfigureAwait(false);
       Interlocked.Increment(ref _stripeEpochs[stripe]);
-      _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+      _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
 
       return remoteResult;
    }
@@ -283,11 +283,11 @@ public sealed partial class TieredCacheClient
 
       var stripe = GetStripeIndex(key);
       Interlocked.Increment(ref _stripeEpochs[stripe]);
-      _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+      _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
 
       var remoteResult = await _remote.AddNumberAsync(key, delta, timeToLive, ct).ConfigureAwait(false);
       Interlocked.Increment(ref _stripeEpochs[stripe]);
-      _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+      _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
 
       return remoteResult;
    }
@@ -302,7 +302,7 @@ public sealed partial class TieredCacheClient
    {
       if (Volatile.Read(ref _stripeEpochs[stripe]) != expectedEpoch)
       {
-         _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+         _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
          return;
       }
 
@@ -312,7 +312,7 @@ public sealed partial class TieredCacheClient
 
       if (Volatile.Read(ref _stripeEpochs[stripe]) != expectedEpoch)
       {
-         _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+         _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
       }
    }
 
@@ -326,7 +326,7 @@ public sealed partial class TieredCacheClient
    {
       if (Volatile.Read(ref _stripeEpochs[stripe]) != expectedEpoch)
       {
-         _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+         _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
          return;
       }
 
@@ -336,7 +336,7 @@ public sealed partial class TieredCacheClient
 
       if (Volatile.Read(ref _stripeEpochs[stripe]) != expectedEpoch)
       {
-         _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+         _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
       }
    }
 }

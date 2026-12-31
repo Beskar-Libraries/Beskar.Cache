@@ -442,17 +442,20 @@ public sealed class InMemoryCacheClient : ICacheClient, IInlinePrimitiveCacheCli
          return ValueTask.FromResult<Result<int, CacheError>>(0);
       }
 
+      for (var i = 0; i < keys.Count; i++)
+      {
+         if (string.IsNullOrEmpty(keys[i]))
+         {
+            return ValueTask.FromResult<Result<int, CacheError>>(EmptyKeyError);
+         }
+      }
+
       var deletedCount = 0;
       Span<byte> stackBuffer = stackalloc byte[KeyEncodingHelper.StackAllocThreshold];
 
       for (var i = 0; i < keys.Count; i++)
       {
          var key = keys[i];
-         if (string.IsNullOrEmpty(key))
-         {
-            return ValueTask.FromResult<Result<int, CacheError>>(EmptyKeyError);
-         }
-
          using var rented = KeyEncodingHelper.RentUtf8Key(key, stackBuffer, out var byteLength);
          var keySpan = rented.Length > 0 ? rented.Span[..byteLength] : stackBuffer[..byteLength];
 

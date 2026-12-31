@@ -8,12 +8,18 @@ namespace Beskar.Cache.Engine.Concurrency;
 
 internal sealed class SingleFlightLeader<T>
 {
-   private readonly CancellationTokenSource _leaderCts = new();
-   private readonly Func<Task<Result<T, CacheError>>> _startFunc;
+   private readonly ICacheClient _client;
+   private readonly string _key;
+   private readonly ICacheCodec<T> _codec;
+   private readonly Func<CancellationToken, ValueTask<T>> _factory;
+   private readonly CacheEntryOptions _options;
+   private readonly Action _onCompleted;
    private readonly Lock _gate = new();
+   private readonly TaskCompletionSource<Result<T, CacheError>> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-   private Task<Result<T, CacheError>>? _task;
+   private CancellationTokenSource? _leaderCts;
    private int _activeWaiters;
+   private bool _started;
    private bool _completed;
 
    public SingleFlightLeader(
@@ -24,11 +30,19 @@ internal sealed class SingleFlightLeader<T>
       CacheEntryOptions options,
       Action onCompleted)
    {
-      _startFunc = () => ExecuteAsync(client, key, codec, factory, options, onCompleted);
+      _client = client;
+      _key = key;
+      _codec = codec;
+      _factory = factory;
+      _options = options;
+      _onCompleted = onCompleted;
    }
 
    public bool TryJoin(out Task<Result<T, CacheError>> task)
    {
+      var shouldStart = false;
+      CancellationTokenSource? ctsToRun = null;
+
       using (_gate.EnterScope())
       {
          if (_completed)
@@ -39,15 +53,30 @@ internal sealed class SingleFlightLeader<T>
          }
 
          _activeWaiters++;
-         _task ??= _startFunc();
-         task = _task;
-         return true;
+
+         if (!_started)
+         {
+            _started = true;
+            _leaderCts = new CancellationTokenSource();
+            ctsToRun = _leaderCts;
+            shouldStart = true;
+         }
+
+         task = _completion.Task;
       }
+
+      if (shouldStart && ctsToRun is not null)
+      {
+         _ = Task.Run(() => ExecuteAsync(ctsToRun), CancellationToken.None);
+      }
+
+      return true;
    }
 
    public void LeaveWaiter(bool cancelled)
    {
       var shouldCancelLeader = false;
+      CancellationTokenSource? ctsToCancel = null;
 
       using (_gate.EnterScope())
       {
@@ -58,53 +87,60 @@ internal sealed class SingleFlightLeader<T>
 
          if (cancelled && _activeWaiters == 0 && !_completed)
          {
+            _completed = true;
             shouldCancelLeader = true;
+            ctsToCancel = _leaderCts;
          }
       }
 
       if (shouldCancelLeader)
       {
-         try
+         _onCompleted();
+
+         if (ctsToCancel is not null)
          {
-            _leaderCts.Cancel();
-         }
-         catch (ObjectDisposedException)
-         {
-            // ignored
+            try
+            {
+               ctsToCancel.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+               // ignored
+            }
          }
       }
    }
 
-   private async Task<Result<T, CacheError>> ExecuteAsync(
-      ICacheClient client,
-      string key,
-      ICacheCodec<T> codec,
-      Func<CancellationToken, ValueTask<T>> factory,
-      CacheEntryOptions options,
-      Action onCompleted)
+   private async Task ExecuteAsync(CancellationTokenSource leaderCts)
    {
       try
       {
-         var ct = _leaderCts.Token;
+         var ct = leaderCts.Token;
 
-         var recheck = await client.GetAsync(key, codec, ct).ConfigureAwait(false);
+         var recheck = await _client.GetAsync(_key, _codec, ct).ConfigureAwait(false);
          if (recheck.HasValue && recheck.Success.Found)
          {
-            return recheck.Success.Value;
+            _completion.TrySetResult(recheck.Success.Value);
+            return;
          }
 
-         var produced = await factory(ct).ConfigureAwait(false);
-         var stored = await client.SetAsync(key, produced, codec, options, ct).ConfigureAwait(false);
+         var produced = await _factory(ct).ConfigureAwait(false);
+         var stored = await _client.SetAsync(_key, produced, _codec, _options, ct).ConfigureAwait(false);
          if (stored.Failed)
          {
-            return stored.Error;
+            _completion.TrySetResult(stored.Error);
+            return;
          }
 
-         return produced;
+         _completion.TrySetResult(produced);
       }
-      catch (OperationCanceledException) when (_leaderCts.IsCancellationRequested)
+      catch (OperationCanceledException) when (leaderCts.IsCancellationRequested)
       {
-         return CacheError.Create(CacheErrorCode.Cancelled, "All single-flight callers cancelled.");
+         _completion.TrySetResult(CacheError.Create(CacheErrorCode.Cancelled, "All single-flight callers cancelled."));
+      }
+      catch (Exception ex)
+      {
+         _completion.TrySetException(ex);
       }
       finally
       {
@@ -113,11 +149,11 @@ internal sealed class SingleFlightLeader<T>
             _completed = true;
          }
 
-         onCompleted();
+         _onCompleted();
 
          try
          {
-            _leaderCts.Dispose();
+            leaderCts.Dispose();
          }
          catch
          {

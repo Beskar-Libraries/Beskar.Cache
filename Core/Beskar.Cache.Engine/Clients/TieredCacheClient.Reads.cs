@@ -163,7 +163,7 @@ public sealed partial class TieredCacheClient
 
             if (Volatile.Read(ref _stripeEpochs[stripe]) != epochBefore)
             {
-               _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+               _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
             }
          }
       }
@@ -207,7 +207,7 @@ public sealed partial class TieredCacheClient
 
             if (Volatile.Read(ref _stripeEpochs[stripe]) != epochBefore)
             {
-               _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+               _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
             }
          }
       }
@@ -284,7 +284,7 @@ public sealed partial class TieredCacheClient
 
             if (Volatile.Read(ref _stripeEpochs[stripe]) != epochBefore)
             {
-               _ = await _local.DeleteAsync(key, ct).ConfigureAwait(false);
+               _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
             }
          }
       }

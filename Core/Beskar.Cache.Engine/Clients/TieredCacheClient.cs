@@ -71,11 +71,11 @@ public sealed partial class TieredCacheClient : ICacheClient, IInlinePrimitiveCa
       }
 
       BumpAllStripes();
-      _ = await _local.ClearAsync(ct).ConfigureAwait(false);
+      _ = await _local.ClearAsync(CancellationToken.None).ConfigureAwait(false);
 
       var remoteResult = await _remote.ClearAsync(ct).ConfigureAwait(false);
       BumpAllStripes();
-      _ = await _local.ClearAsync(ct).ConfigureAwait(false);
+      _ = await _local.ClearAsync(CancellationToken.None).ConfigureAwait(false);
 
       return remoteResult;
    }
@@ -99,14 +99,19 @@ public sealed partial class TieredCacheClient : ICacheClient, IInlinePrimitiveCa
          return;
       }
 
-      if (_options.DisposeLocalOnDispose)
+      try
       {
-         await _local.DisposeAsync().ConfigureAwait(false);
+         if (_options.DisposeLocalOnDispose)
+         {
+            await _local.DisposeAsync().ConfigureAwait(false);
+         }
       }
-
-      if (_options.DisposeRemoteOnDispose)
+      finally
       {
-         await _remote.DisposeAsync().ConfigureAwait(false);
+         if (_options.DisposeRemoteOnDispose)
+         {
+            await _remote.DisposeAsync().ConfigureAwait(false);
+         }
       }
    }
 
