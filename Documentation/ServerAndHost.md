@@ -28,7 +28,7 @@ builder.Services.AddBeskarCacheTcpServer(
 
 - **Auth**: `AuthToken` requires `Hello` authentication before any command; verified with `CryptographicOperations.FixedTimeEquals`.
 - **Handshake timeout**: Unauthenticated sockets are dropped after `HandshakeTimeout` (default `10s`).
-- **TLS**: Configure `TcpTransportOptions.Tls` on both server and client.
+- **TLS**: Set `TcpTransportOptions.UseSsl = true` with `SslServerOptions` / `SslClientOptions` on server and client.
 - **Scratch throttle**: `InFlightMemoryThrottle` caps process-wide transient multi-segment frame reassembly bytes (`MaxInFlightScratchBytes`, default `64 MiB`).
 - **Clear guard**: `beskar-cache` disables `Clear` by default (`--allow-clear` opts in).
 
@@ -63,7 +63,7 @@ dotnet run --project Host/Beskar.Cache.Host -c Release -- --host 127.0.0.1 --por
 | `--auth-token <secret>` | `BESKAR_CACHE_AUTH_TOKEN` | *(none)* | Shared auth secret |
 | `--allow-clear` | `BESKAR_CACHE_ALLOW_CLEAR` | `false` | Permit `Clear` |
 | `--disallow-clear` | - | - | Explicitly disable `Clear` |
-| `--reject-on-full` | - | `false` | Use `RejectNew` instead of `Sieve` |
+| `--reject-on-full` | - | `false` | Use `RejectWrites` instead of `Sieve` |
 
 ## Metrics (`System.Diagnostics.Metrics`)
 

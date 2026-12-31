@@ -16,7 +16,7 @@
 - **Counters & clock**: Cache-line-padded core-striped hit/miss counters; `CoarseCacheClock` caches system UTC ticks while honoring injected fake `TimeProvider` instances directly.
 - **Eviction**:
   - `CacheEvictionPolicy.Sieve` (default): Power-of-Two-Choices (P2C) shard selection, two-pass unvisited-first SIEVE sweep, and low-watermark trim (`EvictionTargetRatio`, default `0.95`).
-  - `CacheEvictionPolicy.RejectNew`: Returns `CacheErrorCode.MemoryLimitExceeded` when full.
+  - `CacheEvictionPolicy.RejectWrites`: Returns `CacheErrorCode.MemoryLimitExceeded` when full.
 - **Expiration**: Supports absolute TTL, sliding TTL, or both (sliding never extends past absolute). Lazy reclamation on access plus optional background sweep (`ExpirationScanInterval`).
 
 ## Inline Primitives, Atomic Math & Concurrency Ops
@@ -37,7 +37,7 @@ Validated via `Beskar.Validation` (`Validate()`, `IsValid()`, `TryValidate(...)`
 | `MaxEntries` | `0` | `>= 0` | `0` disables entry cap |
 | `MaxKeyLengthBytes` | `1024` | `1..65535` | UTF-8 key byte limit |
 | `MaxValueLengthBytes` | `16 MiB` | `> 0` | Value byte limit |
-| `EvictionPolicy` | `Sieve` | Defined enum | `Sieve` or `RejectNew` |
+| `EvictionPolicy` | `Sieve` | Defined enum | `Sieve` or `RejectWrites` |
 | `EvictionTargetRatio` | `0.95` | `(0.5, 1.0]` | Low-watermark SIEVE trim ratio |
 | `ExpirationScanInterval` | `10s` | `>= 0` | `TimeSpan.Zero` disables background sweeps |
 | `ExpirationSweepBudgetPerShard` | `64` | `> 0` | Tail entries inspected per shard tick |

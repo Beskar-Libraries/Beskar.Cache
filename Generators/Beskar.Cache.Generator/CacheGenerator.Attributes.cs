@@ -11,9 +11,8 @@ public sealed partial class CacheGenerator
    private const string JsonSerializerContextMetadata = "System.Text.Json.Serialization.JsonSerializerContext";
    private const string JsonSerializableAttributeMetadata = "System.Text.Json.Serialization.JsonSerializableAttribute";
    private const string JsonTypeInfoMetadata = "System.Text.Json.Serialization.Metadata.JsonTypeInfo`1";
-   private const string TypeSafeIdInterfaceMetadata = "Beskar.Memory.Interfaces.ITypeSafeIdentifier`1";
+   private const string TypeSafeIdInterfaceMetadata = "Beskar.Memory.Code.TypeIdGenerator.Interfaces.ITypeSafeIdentifier`1";
    private const string TypeSafeIdAttributeMetadata = "Beskar.Memory.Code.TypeIdGenerator.Attributes.TypeSafeIdAttribute";
-   private const string TypeSafeIdGenericAttributeMetadata = "Beskar.Memory.Code.TypeIdGenerator.Attributes.TypeSafeIdAttribute`1";
    private const string FastEnumAttributeMetadata = "Beskar.Memory.Code.EnumGenerator.Attributes.FastEnumAttribute";
    private const string SetsRequiredMembersAttributeMetadata = "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute";
 
@@ -74,29 +73,16 @@ public sealed partial class CacheGenerator
             }
          }
 
-         var attrs = named.GetAttributes();
-         for (var i = 0; i < attrs.Length; i++)
+         if (HasAttribute(named, TypeSafeIdAttributeMetadata))
          {
-            var attrClass = attrs[i].AttributeClass;
-            if (attrClass is null)
+            var valueMembers = named.GetMembers("Value");
+            for (var i = 0; i < valueMembers.Length; i++)
             {
-               continue;
-            }
-
-            if (attrClass.IsGenericType
-               && attrClass.TypeArguments.Length == 1
-               && string.Equals(GetMetadataFullName(attrClass.OriginalDefinition), TypeSafeIdGenericAttributeMetadata, StringComparison.Ordinal))
-            {
-               underlyingType = attrClass.TypeArguments[0];
-               return true;
-            }
-
-            if (string.Equals(GetMetadataFullName(attrClass), TypeSafeIdAttributeMetadata, StringComparison.Ordinal)
-               && attrs[i].ConstructorArguments.Length > 0
-               && attrs[i].ConstructorArguments[0].Value is ITypeSymbol argType)
-            {
-               underlyingType = argType;
-               return true;
+               if (valueMembers[i] is IPropertySymbol { IsStatic: false, GetMethod: not null } valProp)
+               {
+                  underlyingType = valProp.Type;
+                  return true;
+               }
             }
          }
       }
