@@ -1,6 +1,5 @@
 using Beskar.Cache.Client.Options;
 using Beskar.Cache.Contracts.Interfaces;
-using Beskar.Cache.Engine;
 using Beskar.Cache.Engine.Clients;
 using Beskar.Cache.Engine.Concurrency;
 using Beskar.Cache.Engine.Options;
@@ -9,6 +8,7 @@ using Beskar.Networking.Transports.Tcp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using RemoteCacheClient = Beskar.Cache.Client.Client.RemoteCacheClient;
 using ShardedCacheEngine = Beskar.Cache.Engine.Engine.ShardedCacheEngine;
 
 namespace Beskar.Cache.Client.DependencyInjection;
@@ -130,15 +130,8 @@ public static class CacheClientServiceCollectionExtensions
 
    private static TcpTransportOptions CreateClientTcpOptions(Action<TcpTransportOptions>? configureTcp)
    {
-      var tcpOptions = new TcpTransportOptions
-      {
-         NoDelay = true
-      };
-
-      tcpOptions.SocketOptions.IoQueueCount = 1;
-      tcpOptions.StreamOptions.IoQueueCount = 1;
+      var tcpOptions = RemoteCacheClient.ConfigureClientTcpOptions();
       configureTcp?.Invoke(tcpOptions);
-
-      return tcpOptions;
+      return RemoteCacheClient.ConfigureClientTcpOptions(tcpOptions);
    }
 }

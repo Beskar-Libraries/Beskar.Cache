@@ -2,6 +2,7 @@ using Beskar.Cache.Protocol.Constants;
 using Beskar.Validation.Contracts.Attributes;
 using Beskar.Validation.Contracts.Enums;
 using Beskar.Validation.Engine;
+using RemoteCacheClient = Beskar.Cache.Client.Client.RemoteCacheClient;
 
 namespace Beskar.Cache.Client.Options;
 
