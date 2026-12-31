@@ -30,6 +30,8 @@ public readonly record struct CachePrimitiveValue
    /// <summary>Initializes a new <see cref="CachePrimitiveValue"/> from raw 128-bit inline storage.</summary>
    public CachePrimitiveValue(CacheValueKind kind, ulong lo, ulong hi, byte byteLength)
    {
+      ArgumentOutOfRangeException.ThrowIfGreaterThan(byteLength, (byte)MaxInlineBytes);
+
       Kind = kind;
       Lo = lo;
       Hi = hi;

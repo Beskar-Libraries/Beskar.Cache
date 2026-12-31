@@ -48,7 +48,18 @@ public static class CacheClientExtensions
                string.Create(CultureInfo.InvariantCulture, $"Entry '{key}' has kind '{result.Success.ValueKind}', expected '{codec.ValueKind}'."));
          }
 
-         if (!codec.TryDecode(result.Success.Value.Span, out var decoded))
+         bool decodedOk;
+         T? decoded;
+         try
+         {
+            decodedOk = codec.TryDecode(result.Success.Value.Span, out decoded);
+         }
+         catch (Exception ex)
+         {
+            return CacheError.Create(CacheErrorCode.SerializationFailed, ex.Message);
+         }
+
+         if (!decodedOk)
          {
             return CacheError.Create(CacheErrorCode.SerializationFailed, $"Failed to decode cached value for key '{key}'.");
          }
@@ -257,6 +268,8 @@ public static class CacheClientExtensions
          CancellationToken ct = default)
          where T : struct, INumber<T>, ISignedNumber<T>
       {
+         ArgumentNullException.ThrowIfNull(client);
+
          T negated;
          try
          {
@@ -448,6 +461,8 @@ public static class CacheClientExtensions
          TimeSpan? timeToLive = null,
          CancellationToken ct = default)
       {
+         ArgumentNullException.ThrowIfNull(client);
+
          long negated;
          try
          {

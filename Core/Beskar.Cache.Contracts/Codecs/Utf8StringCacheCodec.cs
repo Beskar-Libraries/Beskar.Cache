@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using System.Text.Unicode;
 using Beskar.Cache.Contracts.Enums;
 using Beskar.Cache.Contracts.Interfaces;
 
@@ -42,7 +43,19 @@ public sealed class Utf8StringCacheCodec : ICacheCodec<string>
    /// <inheritdoc />
    public bool TryDecode(ReadOnlySpan<byte> payload, [MaybeNullWhen(false)] out string value)
    {
-      value = payload.IsEmpty ? string.Empty : Encoding.UTF8.GetString(payload);
+      if (payload.IsEmpty)
+      {
+         value = string.Empty;
+         return true;
+      }
+
+      if (!Utf8.IsValid(payload))
+      {
+         value = null;
+         return false;
+      }
+
+      value = Encoding.UTF8.GetString(payload);
       return true;
    }
 }

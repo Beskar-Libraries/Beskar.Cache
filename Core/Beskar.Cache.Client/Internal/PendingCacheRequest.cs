@@ -92,7 +92,8 @@ internal sealed class PendingCacheRequest : IValueTaskSource<RawCacheResponse>
 
    public void ReleaseBeforeAwait(bool returnToPool)
    {
-      var canReturn = returnToPool && TryUnregisterCancellation();
+      var unregistered = TryUnregisterCancellation();
+      var canReturn = returnToPool && unregistered;
       ReleaseInFlightGate();
 
       var pool = Interlocked.Exchange(ref _ownerPool, null);
