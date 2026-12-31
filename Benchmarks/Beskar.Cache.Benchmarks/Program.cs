@@ -1,6 +1,4 @@
-namespace Beskar.Cache.Benchmarks;
+using BenchmarkDotNet.Running;
+using Beskar.Cache.Benchmarks;
 
-internal static class Program
-{
-   public static int Main() => 0;
-}
+BenchmarkSwitcher.FromAssembly(typeof(CacheBenchmarks).Assembly).Run(args);
