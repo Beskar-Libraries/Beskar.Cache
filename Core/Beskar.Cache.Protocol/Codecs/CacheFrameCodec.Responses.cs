@@ -304,7 +304,13 @@ public static partial class CacheFrameCodec
       ReadOnlySpan<byte> payload)
    {
       const int prefixSize = CacheProtocolConstants.HeaderSize + sizeof(byte) + sizeof(long) + sizeof(long) + sizeof(int);
-      var bodyLength = sizeof(byte) + sizeof(long) + sizeof(long) + sizeof(int) + payload.Length;
+      var bodyLengthLong = (long)sizeof(byte) + sizeof(long) + sizeof(long) + sizeof(int) + payload.Length;
+      if (bodyLengthLong > int.MaxValue - CacheProtocolConstants.HeaderSize)
+      {
+         throw new ArgumentOutOfRangeException(nameof(payload), "Get response exceeds maximum wire length.");
+      }
+
+      var bodyLength = (int)bodyLengthLong;
       var total = prefixSize + payload.Length;
       var fitsInSingleSpan = total <= SingleSpanThreshold;
 

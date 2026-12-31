@@ -181,15 +181,29 @@ public static partial class CacheFrameCodec
       uint correlationId,
       ReadOnlySpan<CacheGetResult> results)
    {
-      var bodyLength = sizeof(ushort);
+      if (results.Length > CacheProtocolConstants.MaxBatchKeyCount)
+      {
+         throw new ArgumentOutOfRangeException(
+            nameof(results),
+            string.Create(CultureInfo.InvariantCulture, $"Batch result count {results.Length} exceeds maximum {CacheProtocolConstants.MaxBatchKeyCount}."));
+      }
+
+      long bodyLengthLong = sizeof(ushort);
       for (var i = 0; i < results.Length; i++)
       {
-         bodyLength += sizeof(byte);
+         bodyLengthLong += sizeof(byte);
          if (results[i].Found)
          {
-            bodyLength += sizeof(byte) + sizeof(long) + sizeof(long) + sizeof(int) + results[i].Value.Length;
+            bodyLengthLong += sizeof(byte) + sizeof(long) + sizeof(long) + sizeof(int) + results[i].Value.Length;
          }
       }
+
+      if (bodyLengthLong > int.MaxValue - CacheProtocolConstants.HeaderSize)
+      {
+         throw new ArgumentOutOfRangeException(nameof(results), "GetMany response exceeds maximum wire frame size.");
+      }
+
+      var bodyLength = (int)bodyLengthLong;
 
       var headerSpan = writer.GetSpan(CacheProtocolConstants.HeaderSize + sizeof(ushort));
       WriteHeader(headerSpan, (byte)CacheResponseStatus.Ok, correlationId, 0, bodyLength);
@@ -217,16 +231,30 @@ public static partial class CacheFrameCodec
       uint correlationId,
       ReadOnlySpan<CacheEntrySnapshot> results)
    {
-      var bodyLength = sizeof(ushort);
+      if (results.Length > CacheProtocolConstants.MaxBatchKeyCount)
+      {
+         throw new ArgumentOutOfRangeException(
+            nameof(results),
+            string.Create(CultureInfo.InvariantCulture, $"Batch result count {results.Length} exceeds maximum {CacheProtocolConstants.MaxBatchKeyCount}."));
+      }
+
+      long bodyLengthLong = sizeof(ushort);
       for (var i = 0; i < results.Length; i++)
       {
-         bodyLength += sizeof(byte);
+         bodyLengthLong += sizeof(byte);
          if (results[i].Found)
          {
             var payloadLen = results[i].IsInlinePrimitive ? results[i].InlineValue.ByteLength : results[i].Value.Length;
-            bodyLength += sizeof(byte) + sizeof(long) + sizeof(long) + sizeof(int) + payloadLen;
+            bodyLengthLong += sizeof(byte) + sizeof(long) + sizeof(long) + sizeof(int) + payloadLen;
          }
       }
+
+      if (bodyLengthLong > int.MaxValue - CacheProtocolConstants.HeaderSize)
+      {
+         throw new ArgumentOutOfRangeException(nameof(results), "GetMany response exceeds maximum wire frame size.");
+      }
+
+      var bodyLength = (int)bodyLengthLong;
 
       var headerSpan = writer.GetSpan(CacheProtocolConstants.HeaderSize + sizeof(ushort));
       WriteHeader(headerSpan, (byte)CacheResponseStatus.Ok, correlationId, 0, bodyLength);

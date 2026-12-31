@@ -39,9 +39,17 @@ public sealed partial class RemoteCacheClient
          var lane = _lanes[laneIndex];
          var connection = Volatile.Read(ref lane.ActiveConnection);
 
-         if (connection is not null && !connection.IsClosed && _inFlightGate.Wait(0))
+         if (connection is not null && !connection.IsClosed)
          {
-            return SendPreEncodedKeyOnConnectedLane(lane, connection, opCode, decodeAsPrimitive, keySpan, ct);
+            if (TryWaitInFlightGateImmediate(out var gateDisposed))
+            {
+               return SendPreEncodedKeyOnConnectedLane(lane, connection, opCode, decodeAsPrimitive, keySpan, ct);
+            }
+
+            if (gateDisposed)
+            {
+               return ValueTask.FromResult(RawCacheResponse.FromTransportError(DisposedError));
+            }
          }
 
          var endPoint = _router.ResolveEndPoint(slot);
@@ -284,12 +292,32 @@ public sealed partial class RemoteCacheClient
       TimeSpan timeout,
       CancellationToken ct)
    {
-      if (!_inFlightGate.Wait(0))
+      if (!TryWaitInFlightGateImmediate(out var gateDisposed))
       {
+         if (gateDisposed)
+         {
+            return ValueTask.FromResult(RawCacheResponse.FromTransportError(DisposedError));
+         }
+
          return SendOnConnectionWaitGateAsync(lane, connection, opCode, decodeAsPrimitive, state, writeFrame, timeout, ct);
       }
 
       return SendOnConnectionWithGateAcquired(lane, connection, opCode, decodeAsPrimitive, state, writeFrame, timeout, ct);
+   }
+
+   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+   private bool TryWaitInFlightGateImmediate(out bool disposed)
+   {
+      disposed = false;
+      try
+      {
+         return _inFlightGate.Wait(0);
+      }
+      catch (ObjectDisposedException)
+      {
+         disposed = true;
+         return false;
+      }
    }
 
    [MethodImpl(MethodImplOptions.NoInlining)]

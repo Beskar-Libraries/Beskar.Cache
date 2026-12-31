@@ -343,6 +343,11 @@ public sealed partial class RemoteCacheClient : ICacheClient, IInlinePrimitiveCa
          return DecodeError(response);
       }
 
+      if (response.BodyLength != 0)
+      {
+         return CacheError.Create(CacheErrorCode.ProtocolError, "Malformed Clear response.");
+      }
+
       return true;
    }
 
@@ -365,6 +370,11 @@ public sealed partial class RemoteCacheClient : ICacheClient, IInlinePrimitiveCa
       if (response.Status != CacheResponseStatus.Ok)
       {
          return DecodeError(response);
+      }
+
+      if (response.BodyLength != sizeof(long))
+      {
+         return CacheError.Create(CacheErrorCode.ProtocolError, "Malformed Ping response.");
       }
 
       return Stopwatch.GetElapsedTime(startTimestamp);

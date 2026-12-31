@@ -1,4 +1,5 @@
 using System.Buffers;
+using Beskar.Cache.Contracts.Codecs;
 using Beskar.Cache.Contracts.Enums;
 using Beskar.Cache.Contracts.Models;
 using Beskar.Cache.Protocol.Constants;
@@ -167,7 +168,13 @@ public static partial class CacheFrameCodec
       var reader = new ByteReader(body);
       var kindRaw = reader.ReadByte();
       var byteLength = reader.ReadByte();
-      if (!IsValidValueKind(kindRaw) || byteLength > CachePrimitiveValue.MaxInlineBytes)
+      if (!IsValidValueKind(kindRaw))
+      {
+         return false;
+      }
+
+      var kind = (CacheValueKind)kindRaw;
+      if (!CachePrimitiveCodec.IsNumericKind(kind) || byteLength != CachePrimitiveCodec.GetFixedByteLength(kind))
       {
          return false;
       }
@@ -176,7 +183,7 @@ public static partial class CacheFrameCodec
       var hi = reader.ReadLittleEndian<ulong>();
       var version = reader.ReadLittleEndian<long>();
 
-      result = new CacheNumberResult(new CachePrimitiveValue((CacheValueKind)kindRaw, lo, hi, byteLength), version);
+      result = new CacheNumberResult(new CachePrimitiveValue(kind, lo, hi, byteLength), version);
       return true;
    }
 
@@ -199,6 +206,11 @@ public static partial class CacheFrameCodec
       if (count == 0)
       {
          return reader.BytesRemaining == 0;
+      }
+
+      if (reader.BytesRemaining < count)
+      {
+         return false;
       }
 
       var items = new CacheGetResult[count];

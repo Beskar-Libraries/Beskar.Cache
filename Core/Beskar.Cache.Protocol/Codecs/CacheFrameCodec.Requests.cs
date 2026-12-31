@@ -140,7 +140,13 @@ public static partial class CacheFrameCodec
       ValidateKeyWireLength(key.Length);
 
       const int prefixSize = CacheProtocolConstants.HeaderSize + sizeof(byte) + sizeof(byte) + sizeof(long) + sizeof(long) + sizeof(long) + sizeof(ushort);
-      var bodyLength = CacheProtocolConstants.SetFixedMetadataSize + key.Length + value.Length;
+      var bodyLengthLong = (long)CacheProtocolConstants.SetFixedMetadataSize + key.Length + value.Length;
+      if (bodyLengthLong > int.MaxValue - CacheProtocolConstants.HeaderSize)
+      {
+         throw new ArgumentOutOfRangeException(nameof(value), "Set frame exceeds maximum wire length.");
+      }
+
+      var bodyLength = (int)bodyLengthLong;
       var flags = options.ExpectedVersion > 0 ? (uint)CacheProtocolFlags.FencedMutation : 0u;
       var total = CacheProtocolConstants.HeaderSize + bodyLength;
       var fitsInSingleSpan = total <= SingleSpanThreshold;

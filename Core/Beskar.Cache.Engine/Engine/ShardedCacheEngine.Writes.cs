@@ -35,6 +35,11 @@ public sealed partial class ShardedCacheEngine
          return ttlError;
       }
 
+      if (!TryValidateWriteOptions(options, out var optionsError))
+      {
+         return optionsError;
+      }
+
       var estimatedEntryBytes = CacheRecord.ComputeEstimatedBytes(key.Length, value.Length);
       if (_maxMemoryBytes > 0 && estimatedEntryBytes > _maxMemoryBytes)
       {
@@ -101,6 +106,18 @@ public sealed partial class ShardedCacheEngine
          return ttlError;
       }
 
+      var stampedOptions = options with { ValueKind = value.Kind };
+      if (!TryValidateWriteOptions(stampedOptions, out var optionsError))
+      {
+         return optionsError;
+      }
+
+      if (value.ByteLength > _maxValueLengthBytes)
+      {
+         Interlocked.Increment(ref _rejections);
+         return CreateValueTooLargeError(value.ByteLength);
+      }
+
       var estimatedEntryBytes = CacheRecord.ComputeEstimatedBytes(key.Length, value.ByteLength);
       if (_maxMemoryBytes > 0 && estimatedEntryBytes > _maxMemoryBytes)
       {
@@ -116,7 +133,7 @@ public sealed partial class ShardedCacheEngine
       var setResult = shard.SetPrimitive(
          key,
          value,
-         options with { ValueKind = value.Kind },
+         stampedOptions,
          nowTicks,
          _recordExpirationCallback,
          strictReject ? _reserveStrictBudgetCallback : null,
@@ -294,6 +311,12 @@ public sealed partial class ShardedCacheEngine
       if (!CachePrimitiveCodec.TryValidateNumericValue(delta, out var numericError))
       {
          return numericError;
+      }
+
+      if (delta.ByteLength > _maxValueLengthBytes)
+      {
+         Interlocked.Increment(ref _rejections);
+         return CreateValueTooLargeError(delta.ByteLength);
       }
 
       var estimatedEntryBytes = CacheRecord.ComputeEstimatedBytes(key.Length, delta.ByteLength);

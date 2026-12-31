@@ -46,6 +46,11 @@ public sealed partial class ShardedCacheEngine
          return;
       }
 
+      ClearCore();
+   }
+
+   private void ClearCore()
+   {
       long totalRemovedEntries = 0;
       long totalRemovedBytes = 0;
 

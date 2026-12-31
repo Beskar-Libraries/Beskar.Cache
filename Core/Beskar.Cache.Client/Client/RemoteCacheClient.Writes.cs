@@ -211,9 +211,9 @@ public sealed partial class RemoteCacheClient
          return DecodeError(response);
       }
 
-      if (response.BodyLength < sizeof(long))
+      if (response.BodyLength != sizeof(long))
       {
-         return CacheError.Create(CacheErrorCode.ProtocolError, "Truncated DeleteIfVersion response.");
+         return CacheError.Create(CacheErrorCode.ProtocolError, "Malformed DeleteIfVersion response.");
       }
 
       var currentVersion = new ByteReader(response.BodySpan).ReadLittleEndian<long>();
@@ -269,9 +269,9 @@ public sealed partial class RemoteCacheClient
          return DecodeError(response);
       }
 
-      if (response.BodyLength < sizeof(long))
+      if (response.BodyLength != sizeof(long))
       {
-         return CacheError.Create(CacheErrorCode.ProtocolError, "Truncated Touch response.");
+         return CacheError.Create(CacheErrorCode.ProtocolError, "Malformed Touch response.");
       }
 
       var expiresAt = new ByteReader(response.BodySpan).ReadLittleEndian<long>();
@@ -320,9 +320,9 @@ public sealed partial class RemoteCacheClient
          return DecodeError(response);
       }
 
-      if (response.BodyLength < sizeof(long) * 2)
+      if (response.BodyLength != sizeof(long) * 2)
       {
-         return CacheError.Create(CacheErrorCode.ProtocolError, "Truncated Increment response.");
+         return CacheError.Create(CacheErrorCode.ProtocolError, "Malformed Increment response.");
       }
 
       var reader = new ByteReader(response.BodySpan);
@@ -426,9 +426,9 @@ public sealed partial class RemoteCacheClient
          return DecodeError(response);
       }
 
-      if (response.BodyLength < sizeof(int))
+      if (response.BodyLength != sizeof(int))
       {
-         return CacheError.Create(CacheErrorCode.ProtocolError, "Truncated DeleteMany response.");
+         return CacheError.Create(CacheErrorCode.ProtocolError, "Malformed DeleteMany response.");
       }
 
       var deletedCount = new ByteReader(response.BodySpan).ReadLittleEndian<int>();

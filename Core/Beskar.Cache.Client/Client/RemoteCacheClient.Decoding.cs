@@ -82,9 +82,9 @@ public sealed partial class RemoteCacheClient
          return DecodeError(response);
       }
 
-      if (response.BodyLength < sizeof(long))
+      if (response.BodyLength != sizeof(long))
       {
-         return CacheError.Create(CacheErrorCode.ProtocolError, "Truncated Set response.");
+         return CacheError.Create(CacheErrorCode.ProtocolError, "Malformed Set response.");
       }
 
       var version = new ByteReader(response.BodySpan).ReadLittleEndian<long>();
@@ -104,11 +104,21 @@ public sealed partial class RemoteCacheClient
 
       if (response.Status == CacheResponseStatus.Ok)
       {
+         if (response.BodyLength != 0)
+         {
+            return CacheError.Create(CacheErrorCode.ProtocolError, "Malformed Delete response.");
+         }
+
          return true;
       }
 
       if (response.Status == CacheResponseStatus.NotFound)
       {
+         if (response.BodyLength != 0)
+         {
+            return CacheError.Create(CacheErrorCode.ProtocolError, "Malformed Delete response.");
+         }
+
          return false;
       }
 
@@ -132,9 +142,9 @@ public sealed partial class RemoteCacheClient
          return DecodeError(response);
       }
 
-      if (response.BodyLength < sizeof(long) * 2)
+      if (response.BodyLength != sizeof(long) * 2)
       {
-         return CacheError.Create(CacheErrorCode.ProtocolError, "Truncated Exists response.");
+         return CacheError.Create(CacheErrorCode.ProtocolError, "Malformed Exists response.");
       }
 
       var reader = new ByteReader(response.BodySpan);

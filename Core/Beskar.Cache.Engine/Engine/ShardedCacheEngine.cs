@@ -98,7 +98,7 @@ public sealed partial class ShardedCacheEngine : ICacheEngine
       }
 
       _sweepTimer?.Dispose();
-      Clear();
+      ClearCore();
    }
 
    [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -187,6 +187,37 @@ public sealed partial class ShardedCacheEngine : ICacheEngine
 
       error = default;
       return true;
+   }
+
+   [MethodImpl(MethodImplOptions.AggressiveInlining)]
+   private static bool TryValidateWriteOptions(CacheEntryOptions options, out CacheError error)
+   {
+      if (options.ExpectedVersion < 0)
+      {
+         error = CreateInvalidWriteOptionError("ExpectedVersion cannot be negative.");
+         return false;
+      }
+
+      if ((byte)options.Condition > (byte)CacheSetCondition.IfExists)
+      {
+         error = CreateInvalidWriteOptionError("Invalid CacheSetCondition value.");
+         return false;
+      }
+
+      if ((byte)options.ValueKind > (byte)CacheValueKind.JsonUtf8)
+      {
+         error = CreateInvalidWriteOptionError("Invalid CacheValueKind value.");
+         return false;
+      }
+
+      error = default;
+      return true;
+   }
+
+   [MethodImpl(MethodImplOptions.NoInlining)]
+   private static CacheError CreateInvalidWriteOptionError(string message)
+   {
+      return CacheError.Create(CacheErrorCode.InvalidOperation, message);
    }
 
    [MethodImpl(MethodImplOptions.NoInlining)]

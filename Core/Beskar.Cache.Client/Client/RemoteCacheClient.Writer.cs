@@ -139,7 +139,8 @@ public sealed partial class RemoteCacheClient
          }
       }
 
-      return DrainLoopWhileOwningWriterAsync(lane, connection, pipeWriter, maxBatch, ct);
+      ThreadPool.UnsafeQueueUserWorkItem(connection, preferLocal: false);
+      return ValueTask.FromResult(true);
    }
 
    private async ValueTask<bool> FinishDirectFlushAndDrainAsync(
@@ -150,7 +151,7 @@ public sealed partial class RemoteCacheClient
       ValueTask<FlushResult> pendingFlush,
       CancellationToken ct)
    {
-      var delegated = false;
+      var releaseOnExit = true;
 
       try
       {
@@ -160,8 +161,28 @@ public sealed partial class RemoteCacheClient
             return false;
          }
 
-         delegated = true;
-         return await DrainLoopWhileOwningWriterAsync(lane, connection, pipeWriter, maxBatch, ct).ConfigureAwait(false);
+         if (connection.OutboundQueue.IsEmpty)
+         {
+            Interlocked.Exchange(ref connection.WriterState, 0);
+
+            if (connection.OutboundQueue.IsEmpty || connection.IsClosed)
+            {
+               releaseOnExit = false;
+               ReleaseConnectionGuard(connection);
+               return true;
+            }
+
+            if (Interlocked.CompareExchange(ref connection.WriterState, 1, 0) != 0)
+            {
+               releaseOnExit = false;
+               ReleaseConnectionGuard(connection);
+               return true;
+            }
+         }
+
+         releaseOnExit = false;
+         ThreadPool.UnsafeQueueUserWorkItem(connection, preferLocal: false);
+         return true;
       }
       catch (OperationCanceledException)
       {
@@ -175,7 +196,7 @@ public sealed partial class RemoteCacheClient
       }
       finally
       {
-         if (!delegated)
+         if (releaseOnExit)
          {
             Interlocked.Exchange(ref connection.WriterState, 0);
             ReleaseConnectionGuard(connection);
