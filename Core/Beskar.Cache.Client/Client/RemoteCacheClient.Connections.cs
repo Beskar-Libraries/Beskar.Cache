@@ -171,11 +171,11 @@ public sealed partial class RemoteCacheClient
             connection,
             CacheOpCode.Hello,
             decodeAsPrimitive: false,
-            _authTokenBytes,
-            static (writer, corrId, token) =>
+            (Token: _authTokenBytes, NodeId: _clientNodeId),
+            static (writer, corrId, state) =>
             {
-               ReadOnlySpan<byte> tokenSpan = token is not null ? token : [];
-               CacheFrameCodec.WriteHelloRequest(writer, corrId, 0, tokenSpan);
+               ReadOnlySpan<byte> tokenSpan = state.Token ?? [];
+               CacheFrameCodec.WriteHelloRequest(writer, corrId, 0, tokenSpan, state.NodeId);
             },
             _connectTimeout,
             connectCts.Token).ConfigureAwait(false);

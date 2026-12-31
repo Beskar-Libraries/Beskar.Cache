@@ -22,6 +22,12 @@ public sealed partial class TieredCacheClient
          return CacheGetManyResult.Empty;
       }
 
+      EnsureInvalidationStarted();
+      if (!IsLocalCacheEnabled)
+      {
+         return await _remote.GetManyAsync(keys, ct).ConfigureAwait(false);
+      }
+
       var l1Batch = await _local.GetManyAsync(keys, ct).ConfigureAwait(false);
       if (l1Batch.Failed)
       {
@@ -70,7 +76,7 @@ public sealed partial class TieredCacheClient
 
          var missingKey = missingKeys[i];
          var stripe = GetStripeIndex(missingKey);
-         if (remoteItem.Found && Volatile.Read(ref _stripeEpochs[stripe]) == missingEpochs[i])
+         if (remoteItem.Found && IsLocalCacheEnabled && Volatile.Read(ref _stripeEpochs[stripe]) == missingEpochs[i])
          {
             var backfillTtl = ComputeLocalBackfillTtl(remoteItem.ExpiresAtUtcTicks);
             if (backfillTtl > TimeSpan.Zero)
@@ -78,7 +84,7 @@ public sealed partial class TieredCacheClient
                var backfillOptions = CacheEntryOptions.IfNotExists(backfillTtl) with { ValueKind = remoteItem.ValueKind };
                _ = await _local.SetAsync(missingKey, remoteItem.Value, backfillOptions, ct).ConfigureAwait(false);
 
-               if (Volatile.Read(ref _stripeEpochs[stripe]) != missingEpochs[i])
+               if (!IsLocalCacheEnabled || Volatile.Read(ref _stripeEpochs[stripe]) != missingEpochs[i])
                {
                   _ = await _local.DeleteAsync(missingKey, CancellationToken.None).ConfigureAwait(false);
                }

@@ -15,6 +15,12 @@ public sealed partial class TieredCacheClient
          return ValueTask.FromResult<Result<CacheGetResult, CacheError>>(DisposedError);
       }
 
+      EnsureInvalidationStarted();
+      if (!IsLocalCacheEnabled)
+      {
+         return _remote.GetAsync(key, ct);
+      }
+
       var l1Task = _local.GetAsync(key, ct);
       if (l1Task.IsCompletedSuccessfully)
       {
@@ -38,6 +44,12 @@ public sealed partial class TieredCacheClient
          return ValueTask.FromResult<Result<CacheGetResult, CacheError>>(DisposedError);
       }
 
+      EnsureInvalidationStarted();
+      if (!IsLocalCacheEnabled)
+      {
+         return _remote.GetAsync(key, ct);
+      }
+
       var l1Task = _local.GetAsync(key, ct);
       if (l1Task.IsCompletedSuccessfully)
       {
@@ -59,6 +71,12 @@ public sealed partial class TieredCacheClient
       if (Volatile.Read(ref _disposed) != 0)
       {
          return ValueTask.FromResult<Result<CachePrimitiveGetResult, CacheError>>(DisposedError);
+      }
+
+      EnsureInvalidationStarted();
+      if (!IsLocalCacheEnabled)
+      {
+         return GetPrimitiveRemoteOnlyAsync(key, ct);
       }
 
       if (_localInline is not null)
@@ -89,6 +107,12 @@ public sealed partial class TieredCacheClient
          return ValueTask.FromResult<Result<CacheExistsResult, CacheError>>(DisposedError);
       }
 
+      EnsureInvalidationStarted();
+      if (!IsLocalCacheEnabled)
+      {
+         return _remote.ExistsAsync(key, ct);
+      }
+
       var l1Task = _local.ExistsAsync(key, ct);
       if (l1Task.IsCompletedSuccessfully)
       {
@@ -110,6 +134,12 @@ public sealed partial class TieredCacheClient
       if (Volatile.Read(ref _disposed) != 0)
       {
          return ValueTask.FromResult<Result<CacheExistsResult, CacheError>>(DisposedError);
+      }
+
+      EnsureInvalidationStarted();
+      if (!IsLocalCacheEnabled)
+      {
+         return _remote.ExistsAsync(key, ct);
       }
 
       var l1Task = _local.ExistsAsync(key, ct);
@@ -153,7 +183,7 @@ public sealed partial class TieredCacheClient
          return l2;
       }
 
-      if (Volatile.Read(ref _stripeEpochs[stripe]) == epochBefore)
+      if (IsLocalCacheEnabled && Volatile.Read(ref _stripeEpochs[stripe]) == epochBefore)
       {
          var backfillTtl = ComputeLocalBackfillTtl(l2.Success.ExpiresAtUtcTicks);
          if (backfillTtl > TimeSpan.Zero)
@@ -161,7 +191,7 @@ public sealed partial class TieredCacheClient
             var backfillOptions = CacheEntryOptions.IfNotExists(backfillTtl) with { ValueKind = l2.Success.ValueKind };
             _ = await _local.SetAsync(key, l2.Success.Value, backfillOptions, ct).ConfigureAwait(false);
 
-            if (Volatile.Read(ref _stripeEpochs[stripe]) != epochBefore)
+            if (!IsLocalCacheEnabled || Volatile.Read(ref _stripeEpochs[stripe]) != epochBefore)
             {
                _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
             }
@@ -197,7 +227,7 @@ public sealed partial class TieredCacheClient
          return l2;
       }
 
-      if (Volatile.Read(ref _stripeEpochs[stripe]) == epochBefore)
+      if (IsLocalCacheEnabled && Volatile.Read(ref _stripeEpochs[stripe]) == epochBefore)
       {
          var backfillTtl = ComputeLocalBackfillTtl(l2.Success.ExpiresAtUtcTicks);
          if (backfillTtl > TimeSpan.Zero)
@@ -205,7 +235,7 @@ public sealed partial class TieredCacheClient
             var backfillOptions = CacheEntryOptions.IfNotExists(backfillTtl) with { ValueKind = l2.Success.ValueKind };
             _ = await _local.SetAsync(key, l2.Success.Value, backfillOptions, ct).ConfigureAwait(false);
 
-            if (Volatile.Read(ref _stripeEpochs[stripe]) != epochBefore)
+            if (!IsLocalCacheEnabled || Volatile.Read(ref _stripeEpochs[stripe]) != epochBefore)
             {
                _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
             }
@@ -267,7 +297,7 @@ public sealed partial class TieredCacheClient
          return l2;
       }
 
-      if (Volatile.Read(ref _stripeEpochs[stripe]) == epochBefore)
+      if (IsLocalCacheEnabled && Volatile.Read(ref _stripeEpochs[stripe]) == epochBefore)
       {
          var backfillTtl = ComputeLocalBackfillTtl(l2.Success.ExpiresAtUtcTicks);
          if (backfillTtl > TimeSpan.Zero)
@@ -282,7 +312,7 @@ public sealed partial class TieredCacheClient
                _ = await _local.SetAsync(key, l2.Success.Value.ToByteArray(), backfillOptions, ct).ConfigureAwait(false);
             }
 
-            if (Volatile.Read(ref _stripeEpochs[stripe]) != epochBefore)
+            if (!IsLocalCacheEnabled || Volatile.Read(ref _stripeEpochs[stripe]) != epochBefore)
             {
                _ = await _local.DeleteAsync(key, CancellationToken.None).ConfigureAwait(false);
             }
@@ -290,6 +320,33 @@ public sealed partial class TieredCacheClient
       }
 
       return l2;
+   }
+
+   private async ValueTask<Result<CachePrimitiveGetResult, CacheError>> GetPrimitiveRemoteOnlyAsync(string key, CancellationToken ct)
+   {
+      if (_remoteInline is not null)
+      {
+         return await _remoteInline.GetPrimitiveAsync(key, ct).ConfigureAwait(false);
+      }
+
+      var raw = await _remote.GetAsync(key, ct).ConfigureAwait(false);
+      if (raw.Failed)
+      {
+         return raw.Error;
+      }
+
+      if (!raw.Success.Found)
+      {
+         return CachePrimitiveGetResult.Miss;
+      }
+
+      if (raw.Success.Value.Length > CachePrimitiveValue.MaxInlineBytes)
+      {
+         return CacheError.Create(CacheErrorCode.TypeMismatch, $"Entry '{key}' payload exceeds primitive bounds.");
+      }
+
+      var prim = CachePrimitiveValue.FromSpan(raw.Success.ValueKind, raw.Success.Value.Span);
+      return new CachePrimitiveGetResult(true, prim, raw.Success.Version, raw.Success.ExpiresAtUtcTicks);
    }
 
    [MethodImpl(MethodImplOptions.NoInlining)]

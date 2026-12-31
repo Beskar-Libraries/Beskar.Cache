@@ -31,6 +31,20 @@ internal sealed class CacheHostConfiguration
 
    public string? AuthToken { get; init; }
 
+   public string? MqttHost { get; init; }
+
+   public int MqttPort { get; init; } = 1883;
+
+   public string MqttTopic { get; init; } = "beskar/cache/inv";
+
+   public string? MqttUsername { get; init; }
+
+   public string? MqttPassword { get; init; }
+
+   public bool MqttUseTls { get; init; }
+
+   public int MqttQos { get; init; } = 1;
+
    public bool ShowHelp { get; init; }
 
    public static CacheHostConfiguration Parse(string[] args)
@@ -45,6 +59,13 @@ internal sealed class CacheHostConfiguration
       var maxConn = ParseInt(Environment.GetEnvironmentVariable("BESKAR_CACHE_MAX_CONNECTIONS"), 4096);
       var allowClear = ParseBool(Environment.GetEnvironmentVariable("BESKAR_CACHE_ALLOW_CLEAR"), false);
       var authToken = Environment.GetEnvironmentVariable("BESKAR_CACHE_AUTH_TOKEN");
+      var mqttHost = Environment.GetEnvironmentVariable("BESKAR_CACHE_MQTT_HOST");
+      var mqttPort = ParseInt(Environment.GetEnvironmentVariable("BESKAR_CACHE_MQTT_PORT"), 1883);
+      var mqttTopic = Environment.GetEnvironmentVariable("BESKAR_CACHE_MQTT_TOPIC") ?? "beskar/cache/inv";
+      var mqttUsername = Environment.GetEnvironmentVariable("BESKAR_CACHE_MQTT_USERNAME");
+      var mqttPassword = Environment.GetEnvironmentVariable("BESKAR_CACHE_MQTT_PASSWORD");
+      var mqttUseTls = ParseBool(Environment.GetEnvironmentVariable("BESKAR_CACHE_MQTT_TLS"), false);
+      var mqttQos = ParseInt(Environment.GetEnvironmentVariable("BESKAR_CACHE_MQTT_QOS"), 1);
       var eviction = CacheEvictionPolicy.Sieve;
       var showHelp = false;
 
@@ -91,6 +112,34 @@ internal sealed class CacheHostConfiguration
          {
             authToken = ReadRequiredArg(args, ref i, arg);
          }
+         else if (arg.Equals("--mqtt-host", StringComparison.OrdinalIgnoreCase))
+         {
+            mqttHost = ReadRequiredArg(args, ref i, arg);
+         }
+         else if (arg.Equals("--mqtt-port", StringComparison.OrdinalIgnoreCase))
+         {
+            mqttPort = ParseInt(ReadRequiredArg(args, ref i, arg), mqttPort);
+         }
+         else if (arg.Equals("--mqtt-topic", StringComparison.OrdinalIgnoreCase))
+         {
+            mqttTopic = ReadRequiredArg(args, ref i, arg);
+         }
+         else if (arg.Equals("--mqtt-username", StringComparison.OrdinalIgnoreCase))
+         {
+            mqttUsername = ReadRequiredArg(args, ref i, arg);
+         }
+         else if (arg.Equals("--mqtt-password", StringComparison.OrdinalIgnoreCase))
+         {
+            mqttPassword = ReadRequiredArg(args, ref i, arg);
+         }
+         else if (arg.Equals("--mqtt-tls", StringComparison.OrdinalIgnoreCase))
+         {
+            mqttUseTls = true;
+         }
+         else if (arg.Equals("--mqtt-qos", StringComparison.OrdinalIgnoreCase))
+         {
+            mqttQos = ParseInt(ReadRequiredArg(args, ref i, arg), mqttQos);
+         }
          else if (arg.Equals("--allow-clear", StringComparison.OrdinalIgnoreCase))
          {
             allowClear = true;
@@ -133,6 +182,28 @@ internal sealed class CacheHostConfiguration
          throw new ArgumentException("Auth token UTF-8 byte length exceeds protocol limit (65535 bytes).", nameof(args));
       }
 
+      var normalizedMqttHost = string.IsNullOrWhiteSpace(mqttHost) ? null : mqttHost.Trim();
+      if (normalizedMqttHost is not null)
+      {
+         if (mqttPort is < 1 or > 65535)
+         {
+            throw new ArgumentException($"Invalid --mqtt-port '{mqttPort}' (must be 1..65535).", nameof(args));
+         }
+
+         if (mqttQos is not (0 or 1))
+         {
+            throw new ArgumentException($"Invalid --mqtt-qos '{mqttQos}' (must be 0 or 1).", nameof(args));
+         }
+
+         if (string.IsNullOrWhiteSpace(mqttTopic)
+            || mqttTopic.Contains('#', StringComparison.Ordinal)
+            || mqttTopic.Contains('+', StringComparison.Ordinal)
+            || mqttTopic.Contains('\0', StringComparison.Ordinal))
+         {
+            throw new ArgumentException($"Invalid --mqtt-topic '{mqttTopic}'.", nameof(args));
+         }
+      }
+
       return new CacheHostConfiguration
       {
          BindAddress = bindAddress,
@@ -145,7 +216,14 @@ internal sealed class CacheHostConfiguration
          MaxConnections = Math.Max(1, maxConn),
          EvictionPolicy = eviction,
          AllowClear = allowClear,
-         AuthToken = string.IsNullOrEmpty(authToken) ? null : authToken
+         AuthToken = string.IsNullOrEmpty(authToken) ? null : authToken,
+         MqttHost = normalizedMqttHost,
+         MqttPort = mqttPort,
+         MqttTopic = mqttTopic,
+         MqttUsername = string.IsNullOrEmpty(mqttUsername) ? null : mqttUsername,
+         MqttPassword = string.IsNullOrEmpty(mqttPassword) ? null : mqttPassword,
+         MqttUseTls = mqttUseTls,
+         MqttQos = mqttQos
       };
    }
 

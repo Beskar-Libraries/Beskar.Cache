@@ -162,7 +162,7 @@ public sealed partial class CacheServer
       CacheFrameCodec.WriteGetManyResponse(writer, correlationId, results);
    }
 
-   private void HandleDeleteMany(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer)
+   private void HandleDeleteMany(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer, Guid sessionNodeId)
    {
       if (body.Length < sizeof(ushort))
       {
@@ -202,6 +202,7 @@ public sealed partial class CacheServer
 
          if (result.Success)
          {
+            PublishKeyInvalidation(key, sessionNodeId);
             deletedCount++;
          }
       }

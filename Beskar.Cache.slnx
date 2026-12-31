@@ -21,6 +21,9 @@
       <Project Path="Core/Beskar.Cache.Client/Beskar.Cache.Client.csproj" />
       <Project Path="Core/Beskar.Cache.Server/Beskar.Cache.Server.csproj" />
    </Folder>
+   <Folder Name="/Adapters/">
+      <Project Path="Adapters/Beskar.Cache.Mqtt/Beskar.Cache.Mqtt.csproj" />
+   </Folder>
    <Folder Name="/Generators/">
       <Project Path="Generators/Beskar.Cache.Generator/Beskar.Cache.Generator.csproj" />
    </Folder>
@@ -30,6 +33,7 @@
    <Folder Name="/Documentation/">
       <File Path="Documentation/Client.md" />
       <File Path="Documentation/Engine.md" />
+      <File Path="Documentation/MqttInvalidation.md" />
       <File Path="Documentation/Protocol.md" />
       <File Path="Documentation/README.md" />
       <File Path="Documentation/ServerAndHost.md" />
@@ -38,10 +42,12 @@
    <Folder Name="/Examples/">
       <Project Path="Examples/Beskar.Cache.Example.QuickStart/Beskar.Cache.Example.QuickStart.csproj" />
       <Project Path="Examples/Beskar.Cache.Example.Generator/Beskar.Cache.Example.Generator.csproj" />
+      <Project Path="Examples/Beskar.Cache.Example.MqttInvalidation/Beskar.Cache.Example.MqttInvalidation.csproj" />
    </Folder>
    <Folder Name="/Experiments/">
       <Project Path="Experiments/Beskar.Cache.ThroughputExperiment/Beskar.Cache.ThroughputExperiment.csproj" />
       <Project Path="Experiments/Beskar.Cache.ChaosSimulator/Beskar.Cache.ChaosSimulator.csproj" />
+      <Project Path="Experiments/Beskar.Cache.MqttChaosSimulator/Beskar.Cache.MqttChaosSimulator.csproj" />
    </Folder>
    <Folder Name="/Benchmarks/">
       <Project Path="Benchmarks/Beskar.Cache.Benchmarks/Beskar.Cache.Benchmarks.csproj" />

@@ -19,4 +19,7 @@ public sealed partial class CacheServer
 
    [LoggerMessage(EventId = 1005, Level = LogLevel.Debug, Message = "Session {SessionId} disconnected with error: {Message}")]
    private static partial void LogSessionError(ILogger logger, Guid sessionId, string message);
+
+   [LoggerMessage(EventId = 1006, Level = LogLevel.Warning, Message = "Invalidation publisher error: {Message}")]
+   private static partial void LogInvalidationError(ILogger logger, string message);
 }

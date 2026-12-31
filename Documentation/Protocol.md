@@ -46,4 +46,5 @@ Little-endian binary framing over `Beskar.Networking` (`TCP`, `TLS`, `Memory`). 
 ## Cluster Seams & Validation
 
 - **Cluster seams**: `Hello` carries `TopologyMode` (`Standalone` today) and `TopologyEpoch`; `CacheResponseStatus` reserves `Moved`, `Ask`, and `ClusterDown`; `CacheSlotCalculator` maps keys to `16,384` CRC-16-CCITT slots.
-- **Validation**: Decoders reject bad magic/version, oversized bodies, unknown enum wire values, invalid lengths, `BatchKeyCount > 4096`, and trailing body bytes. Protocol errors close the session and increment `beskar.cache.server.protocol_errors`.
+- **Optional Client Node Identity (`Hello`)**: Clients advertising `CacheClientFeatures.NodeIdentity` (`1 << 0`) append a 16-byte `Guid` node identifier immediately after the auth token bytes in `Hello`. `CacheServer` binds that identity to the authenticated session and tags centralized invalidation broadcasts so the originating node can suppress self-echo L1 evictions. Clients omitting the flag remain 100% wire-compatible with `11.0.0`.
+- **Validation**: Decoders reject bad magic/version, `CorrelationId == 0` on client requests, oversized bodies, unknown enum wire values, invalid lengths, `BatchKeyCount > 4096`, and trailing body bytes. Protocol errors close the session and increment `beskar.cache.server.protocol_errors`.

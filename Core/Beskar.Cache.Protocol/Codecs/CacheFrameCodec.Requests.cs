@@ -36,21 +36,39 @@ public static partial class CacheFrameCodec
       uint clientFlags,
       ReadOnlySpan<byte> authToken)
    {
+      WriteHelloRequest(writer, correlationId, clientFlags, authToken, Guid.Empty);
+   }
+
+   /// <summary>Writes a <see cref="CacheOpCode.Hello"/> handshake frame with an optional authentication token and 16-byte client node identifier.</summary>
+   public static void WriteHelloRequest(
+      IBufferWriter<byte> writer,
+      uint correlationId,
+      uint clientFlags,
+      ReadOnlySpan<byte> authToken,
+      Guid clientNodeId)
+   {
       if (authToken.Length > ushort.MaxValue)
       {
          throw new ArgumentOutOfRangeException(nameof(authToken), "Authentication token exceeds maximum wire length.");
       }
 
+      const int nodeIdSize = 16;
+      var hasNodeId = clientNodeId != Guid.Empty;
+      var effectiveFlags = hasNodeId
+         ? clientFlags | (uint)CacheClientFeatures.NodeIdentity
+         : clientFlags & ~(uint)CacheClientFeatures.NodeIdentity;
+
       const int prefixSize = CacheProtocolConstants.HeaderSize + sizeof(uint) + sizeof(ushort);
-      var bodyLength = sizeof(uint) + sizeof(ushort) + authToken.Length;
-      var total = prefixSize + authToken.Length;
+      var trailingSize = hasNodeId ? nodeIdSize : 0;
+      var bodyLength = sizeof(uint) + sizeof(ushort) + authToken.Length + trailingSize;
+      var total = prefixSize + authToken.Length + trailingSize;
       var fitsInSingleSpan = total <= SingleSpanThreshold;
 
       var span = writer.GetSpan(fitsInSingleSpan ? total : prefixSize);
       WriteHeader(span, (byte)CacheOpCode.Hello, correlationId, 0, bodyLength);
 
       var offset = CacheProtocolConstants.HeaderSize;
-      BinaryPrimitives.WriteUInt32LittleEndian(span[offset..], clientFlags);
+      BinaryPrimitives.WriteUInt32LittleEndian(span[offset..], effectiveFlags);
       offset += sizeof(uint);
 
       BinaryPrimitives.WriteUInt16LittleEndian(span[offset..], (ushort)authToken.Length);
@@ -58,12 +76,24 @@ public static partial class CacheFrameCodec
       if (fitsInSingleSpan)
       {
          authToken.CopyTo(span[prefixSize..]);
+         if (hasNodeId)
+         {
+            clientNodeId.TryWriteBytes(span[(prefixSize + authToken.Length)..]);
+         }
+
          writer.Advance(total);
          return;
       }
 
       writer.Advance(prefixSize);
       WriteChunked(writer, authToken);
+
+      if (hasNodeId)
+      {
+         var nodeSpan = writer.GetSpan(nodeIdSize);
+         clientNodeId.TryWriteBytes(nodeSpan);
+         writer.Advance(nodeIdSize);
+      }
    }
 
    /// <summary>Writes a single-key request (<see cref="CacheOpCode.Get"/>, <see cref="CacheOpCode.Delete"/>, or <see cref="CacheOpCode.Exists"/>).</summary>

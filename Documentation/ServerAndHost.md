@@ -68,6 +68,13 @@ dotnet run --project Host/Beskar.Cache.Host -c Release -- --host 127.0.0.1 --por
 | `--allow-clear` | `BESKAR_CACHE_ALLOW_CLEAR` | `false` | Permit `Clear` |
 | `--disallow-clear` | - | - | Explicitly disable `Clear` |
 | `--reject-on-full` | - | `false` | Use `RejectWrites` instead of `Sieve` |
+| `--mqtt-host <host>` | `BESKAR_CACHE_MQTT_HOST` | *(disabled)* | Optional MQTT v5.0 broker host for centralized L1 invalidation |
+| `--mqtt-port <port>` | `BESKAR_CACHE_MQTT_PORT` | `1883` | MQTT broker port |
+| `--mqtt-topic <topic>` | `BESKAR_CACHE_MQTT_TOPIC` | `beskar/cache/inv` | Concrete MQTT invalidation topic (no wildcards) |
+| `--mqtt-username <user>` | `BESKAR_CACHE_MQTT_USERNAME` | *(none)* | Optional MQTT username |
+| `--mqtt-password <pass>` | `BESKAR_CACHE_MQTT_PASSWORD` | *(none)* | Optional MQTT password |
+| `--mqtt-tls` | `BESKAR_CACHE_MQTT_TLS` | `false` | Enable TLS for MQTT connections |
+| `--mqtt-qos <0\|1>` | `BESKAR_CACHE_MQTT_QOS` | `1` | MQTT QoS (`0` = AtMostOnce, `1` = AtLeastOnce) |
 
 ## Metrics (`System.Diagnostics.Metrics`)
 

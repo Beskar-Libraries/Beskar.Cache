@@ -18,7 +18,7 @@ public sealed partial class CacheGenerator : IIncrementalGenerator
    public const string GeneratorName = "Beskar.Cache.Generator";
 
    /// <summary>Version emitted in generated code headers.</summary>
-   public const string GeneratorVersion = "11.0.0";
+   public const string GeneratorVersion = "11.1.0";
 
    private static readonly SymbolDisplayFormat FullyQualifiedFormat = SymbolDisplayFormat.FullyQualifiedFormat
       .WithMiscellaneousOptions(
