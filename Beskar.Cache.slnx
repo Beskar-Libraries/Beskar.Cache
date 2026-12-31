@@ -28,7 +28,12 @@
       <Project Path="Host/Beskar.Cache.Host/Beskar.Cache.Host.csproj" />
    </Folder>
    <Folder Name="/Documentation/">
+      <File Path="Documentation/Client.md" />
+      <File Path="Documentation/Engine.md" />
+      <File Path="Documentation/Protocol.md" />
       <File Path="Documentation/README.md" />
+      <File Path="Documentation/ServerAndHost.md" />
+      <File Path="Documentation/SourceGenerator.md" />
    </Folder>
    <Folder Name="/Examples/">
       <Project Path="Examples/Beskar.Cache.Example.QuickStart/Beskar.Cache.Example.QuickStart.csproj" />
