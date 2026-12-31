@@ -1,4 +1,5 @@
 using Beskar.Cache.Protocol.Constants;
+using Beskar.Cache.Server.Server;
 using Beskar.Validation.Contracts.Attributes;
 using Beskar.Validation.Contracts.Enums;
 using Beskar.Validation.Engine;
@@ -6,7 +7,7 @@ using Beskar.Validation.Engine;
 namespace Beskar.Cache.Server.Options;
 
 /// <summary>
-/// Configures connection limits, binary frame bounds, authentication, and shutdown behavior for <see cref="CacheServer"/>.
+/// Configures connection limits, binary frame bounds, authentication, and shutdown behavior for <see cref="Server.CacheServer"/>.
 /// </summary>
 [Validate]
 public sealed partial class CacheServerOptions
