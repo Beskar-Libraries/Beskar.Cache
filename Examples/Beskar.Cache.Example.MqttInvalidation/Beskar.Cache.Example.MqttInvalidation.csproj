@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <OutputType>Exe</OutputType>
+      <IsAotCompatible>true</IsAotCompatible>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\..\Adapters\Beskar.Cache.Mqtt\Beskar.Cache.Mqtt.csproj" />
+      <ProjectReference Include="..\..\Generators\Beskar.Cache.Generator\Beskar.Cache.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <PackageReference Include="Beskar.Mqtt.Server" />
+   </ItemGroup>
+
+</Project>

@@ -42,10 +42,12 @@
    <Folder Name="/Examples/">
       <Project Path="Examples/Beskar.Cache.Example.QuickStart/Beskar.Cache.Example.QuickStart.csproj" />
       <Project Path="Examples/Beskar.Cache.Example.Generator/Beskar.Cache.Example.Generator.csproj" />
+      <Project Path="Examples/Beskar.Cache.Example.MqttInvalidation/Beskar.Cache.Example.MqttInvalidation.csproj" />
    </Folder>
    <Folder Name="/Experiments/">
       <Project Path="Experiments/Beskar.Cache.ThroughputExperiment/Beskar.Cache.ThroughputExperiment.csproj" />
       <Project Path="Experiments/Beskar.Cache.ChaosSimulator/Beskar.Cache.ChaosSimulator.csproj" />
+      <Project Path="Experiments/Beskar.Cache.MqttChaosSimulator/Beskar.Cache.MqttChaosSimulator.csproj" />
    </Folder>
    <Folder Name="/Benchmarks/">
       <Project Path="Benchmarks/Beskar.Cache.Benchmarks/Beskar.Cache.Benchmarks.csproj" />
