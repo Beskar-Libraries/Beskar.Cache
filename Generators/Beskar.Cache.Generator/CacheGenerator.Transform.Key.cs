@@ -21,7 +21,7 @@ public sealed partial class CacheGenerator
 
       var typeLocation = context.TargetNode.GetLocation();
 
-      if (HasFileLocalOrErrorContainer(typeSymbol))
+      if (HasFileLocalOrErrorContainer(typeSymbol) || !IsAccessibleToSiblingInternal(typeSymbol))
       {
          return DiagnosticBuilder<CacheKeySpec>.CreateSingle(
             DiagInaccessibleOrErrorType,
@@ -70,7 +70,7 @@ public sealed partial class CacheGenerator
             "Template string and value Type arguments are required.");
       }
 
-      if (HasErrorType(valueTypeSymbol))
+      if (HasErrorType(valueTypeSymbol) || !IsAccessibleToSiblingInternal(valueTypeSymbol))
       {
          return DiagnosticBuilder<CacheKeySpec>.CreateSingle(
             DiagInaccessibleOrErrorType,
@@ -146,6 +146,7 @@ public sealed partial class CacheGenerator
          diag,
          ct,
          out var segments,
+         out var extraNamespaces,
          out var hasPlaceholders))
       {
          hasError = true;
@@ -181,9 +182,10 @@ public sealed partial class CacheGenerator
          FullTypeName: GetFullTypeName(typeSymbol),
          HintName: BuildHintName(typeSymbol, "CacheKey"),
          ExtensionClassName: BuildSanitizedId(typeSymbol) + "CacheClientExtensions",
-         IsPubliclyAccessible: IsPubliclyAccessibleChain(typeSymbol),
+         IsPubliclyAccessible: IsTypePubliclyAccessible(typeSymbol) && IsTypePubliclyAccessible(valueTypeSymbol),
          ContainingTypes: ExtractContainingTypes(typeSymbol),
          Segments: segments,
+         ExtraNamespaces: extraNamespaces,
          HasPlaceholders: hasPlaceholders,
          ValueFullTypeName: GetFullTypeName(valueTypeSymbol),
          ValueStrategy: valueStrategy,
@@ -259,14 +261,18 @@ public sealed partial class CacheGenerator
       DiagnosticBuilder<CacheKeySpec> diag,
       CancellationToken ct,
       out SequenceArray<KeySegmentSpec> resultSegments,
+      out SequenceArray<string> extraNamespaces,
       out bool hasPlaceholders)
    {
       resultSegments = new SequenceArray<KeySegmentSpec>([]);
+      extraNamespaces = new SequenceArray<string>([]);
       hasPlaceholders = false;
 
       var members = CollectKeyMembers(typeSymbol, ct);
       var parsed = new List<KeySegmentSpec>(8);
       var usedMembers = new HashSet<string>(StringComparer.Ordinal);
+      var extraNsSet = new HashSet<string>(StringComparer.Ordinal);
+      var ownerNamespace = GetNamespaceName(typeSymbol);
       var hashTagMatched = string.IsNullOrEmpty(hashTag);
       var literal = new StringBuilder();
       var i = 0;
@@ -307,7 +313,7 @@ public sealed partial class CacheGenerator
                return false;
             }
 
-            if (!TryClassifyKeyMemberType(memberInfo.Type, out var placeholderKind, out var isNullable))
+            if (!TryClassifyKeyMemberType(memberInfo.Type, out var placeholderKind, out var isNullable, out var extraNamespace))
             {
                diag.Add(
                   DiagInvalidPlaceholder,
@@ -316,6 +322,11 @@ public sealed partial class CacheGenerator
                   placeholderName,
                   $"Type '{memberInfo.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' is not supported for key formatting.");
                return false;
+            }
+
+            if (extraNamespace.Length > 0 && !string.Equals(extraNamespace, ownerNamespace, StringComparison.Ordinal))
+            {
+               extraNsSet.Add(extraNamespace);
             }
 
             var isHashTag = !string.IsNullOrEmpty(hashTag) && string.Equals(placeholderName, hashTag, StringComparison.Ordinal);
@@ -361,6 +372,14 @@ public sealed partial class CacheGenerator
       }
 
       resultSegments = new SequenceArray<KeySegmentSpec>(parsed.ToArray());
+      if (extraNsSet.Count > 0)
+      {
+         var nsArray = new string[extraNsSet.Count];
+         extraNsSet.CopyTo(nsArray);
+         Array.Sort(nsArray, StringComparer.Ordinal);
+         extraNamespaces = new SequenceArray<string>(nsArray);
+      }
+
       return true;
    }
 
@@ -426,9 +445,11 @@ public sealed partial class CacheGenerator
    private static bool TryClassifyKeyMemberType(
       ITypeSymbol type,
       out KeyPlaceholderKindSpec kind,
-      out bool isNullable)
+      out bool isNullable,
+      out string extraNamespace)
    {
       isNullable = false;
+      extraNamespace = string.Empty;
       var target = type;
 
       if (target is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullableType)
@@ -449,9 +470,19 @@ public sealed partial class CacheGenerator
 
       if (target.TypeKind == TypeKind.Enum)
       {
-         kind = HasAttribute(target, FastEnumAttributeMetadata)
-            ? KeyPlaceholderKindSpec.FastEnum
-            : KeyPlaceholderKindSpec.Enum;
+         if (HasAttribute(target, FastEnumAttributeMetadata))
+         {
+            kind = KeyPlaceholderKindSpec.FastEnum;
+            if (target is INamedTypeSymbol enumNamed)
+            {
+               extraNamespace = GetNamespaceName(enumNamed);
+            }
+         }
+         else
+         {
+            kind = KeyPlaceholderKindSpec.Enum;
+         }
+
          return true;
       }
 
@@ -541,6 +572,7 @@ public sealed partial class CacheGenerator
       {
          if (codecType is not INamedTypeSymbol codecNamed
             || HasErrorType(codecNamed)
+            || !IsAccessibleToSiblingInternal(codecNamed)
             || codecNamed.IsAbstract
             || codecNamed.IsGenericType
             || !ImplementsGenericInterface(codecNamed, CacheCodecInterfaceMetadata, valueType))
@@ -581,6 +613,7 @@ public sealed partial class CacheGenerator
       {
          if (jsonContextType is not INamedTypeSymbol ctxNamed
             || HasErrorType(ctxNamed)
+            || !IsAccessibleToSiblingInternal(ctxNamed)
             || !DerivesFromMetadata(ctxNamed, JsonSerializerContextMetadata)
             || !TryFindJsonTypeInfoProperty(ctxNamed, valueType, ct, out var jsonPropName))
          {

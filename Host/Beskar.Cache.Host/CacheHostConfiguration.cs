@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text;
 using Beskar.Cache.Contracts.Enums;
 using Beskar.Cache.Protocol.Constants;
 
@@ -7,6 +8,7 @@ namespace Beskar.Cache.Host;
 
 internal sealed class CacheHostConfiguration
 {
+   private const long MaxMegabytes = long.MaxValue / (1024L * 1024L);
    public IPAddress BindAddress { get; init; } = IPAddress.Loopback;
 
    public int Port { get; init; } = CacheProtocolConstants.DefaultPort;
@@ -53,41 +55,41 @@ internal sealed class CacheHostConfiguration
          {
             showHelp = true;
          }
-         else if (arg.Equals("--host", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+         else if (arg.Equals("--host", StringComparison.OrdinalIgnoreCase))
          {
-            hostStr = args[++i];
+            hostStr = ReadRequiredArg(args, ref i, arg);
          }
-         else if (arg.Equals("--port", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+         else if (arg.Equals("--port", StringComparison.OrdinalIgnoreCase))
          {
-            port = ParseInt(args[++i], port);
+            port = ParseInt(ReadRequiredArg(args, ref i, arg), port);
          }
-         else if (arg.Equals("--max-memory-mb", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+         else if (arg.Equals("--max-memory-mb", StringComparison.OrdinalIgnoreCase))
          {
-            maxMemMb = ParseLong(args[++i], maxMemMb);
+            maxMemMb = ParseLong(ReadRequiredArg(args, ref i, arg), maxMemMb);
          }
-         else if (arg.Equals("--max-scratch-mb", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+         else if (arg.Equals("--max-scratch-mb", StringComparison.OrdinalIgnoreCase))
          {
-            maxScratchMb = ParseLong(args[++i], maxScratchMb);
+            maxScratchMb = ParseLong(ReadRequiredArg(args, ref i, arg), maxScratchMb);
          }
-         else if (arg.Equals("--handshake-timeout-ms", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+         else if (arg.Equals("--handshake-timeout-ms", StringComparison.OrdinalIgnoreCase))
          {
-            handshakeTimeoutMs = ParseInt(args[++i], handshakeTimeoutMs);
+            handshakeTimeoutMs = ParseInt(ReadRequiredArg(args, ref i, arg), handshakeTimeoutMs);
          }
-         else if (arg.Equals("--eviction-ratio", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+         else if (arg.Equals("--eviction-ratio", StringComparison.OrdinalIgnoreCase))
          {
-            evictionRatio = ParseDouble(args[++i], evictionRatio);
+            evictionRatio = ParseDouble(ReadRequiredArg(args, ref i, arg), evictionRatio);
          }
-         else if (arg.Equals("--shards", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+         else if (arg.Equals("--shards", StringComparison.OrdinalIgnoreCase))
          {
-            shards = ParseInt(args[++i], shards);
+            shards = ParseInt(ReadRequiredArg(args, ref i, arg), shards);
          }
-         else if (arg.Equals("--max-connections", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+         else if (arg.Equals("--max-connections", StringComparison.OrdinalIgnoreCase))
          {
-            maxConn = ParseInt(args[++i], maxConn);
+            maxConn = ParseInt(ReadRequiredArg(args, ref i, arg), maxConn);
          }
-         else if (arg.Equals("--auth-token", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+         else if (arg.Equals("--auth-token", StringComparison.OrdinalIgnoreCase))
          {
-            authToken = args[++i];
+            authToken = ReadRequiredArg(args, ref i, arg);
          }
          else if (arg.Equals("--allow-clear", StringComparison.OrdinalIgnoreCase))
          {
@@ -116,6 +118,21 @@ internal sealed class CacheHostConfiguration
          throw new ArgumentException($"Invalid bind IP address '{hostStr}'.", nameof(args));
       }
 
+      if (maxMemMb > MaxMegabytes)
+      {
+         throw new ArgumentException($"--max-memory-mb value '{maxMemMb}' overflows byte limit.", nameof(args));
+      }
+
+      if (maxScratchMb > MaxMegabytes)
+      {
+         throw new ArgumentException($"--max-scratch-mb value '{maxScratchMb}' overflows byte limit.", nameof(args));
+      }
+
+      if (!string.IsNullOrEmpty(authToken) && Encoding.UTF8.GetByteCount(authToken) > ushort.MaxValue)
+      {
+         throw new ArgumentException("Auth token UTF-8 byte length exceeds protocol limit (65535 bytes).", nameof(args));
+      }
+
       return new CacheHostConfiguration
       {
          BindAddress = bindAddress,
@@ -130,6 +147,16 @@ internal sealed class CacheHostConfiguration
          AllowClear = allowClear,
          AuthToken = string.IsNullOrEmpty(authToken) ? null : authToken
       };
+   }
+
+   private static string ReadRequiredArg(string[] args, ref int index, string flag)
+   {
+      if (index + 1 >= args.Length)
+      {
+         throw new ArgumentException($"Missing value for '{flag}'.", nameof(args));
+      }
+
+      return args[++index];
    }
 
    private static int ParseInt(string? raw, int fallback)

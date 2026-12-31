@@ -260,6 +260,33 @@ internal sealed class CacheCodecRenderer(SourceProductionContext context) : Code
          return;
       }
 
+      if (isTypeSafeId && !isValueType)
+      {
+         writer.WriteLineInterpolated($"var __opt{tag} = {expr};");
+         writer.WriteLineInterpolated($"if (__opt{tag} is null)");
+         writer.OpenBody();
+         writer.WriteLine("var __tag = writer.GetSpan(1);");
+         writer.WriteLine("__tag[0] = 0;");
+         writer.WriteLine("writer.Advance(1);");
+         writer.CloseBody();
+         writer.WriteLine("else");
+         writer.OpenBody();
+         writer.WriteLine("var __tag = writer.GetSpan(1);");
+         writer.WriteLine("__tag[0] = 1;");
+         writer.WriteLine("writer.Advance(1);");
+         var unwrapped = UnwrapValueExpr($"__opt{tag}", isEnum: false, isTypeSafeId: true, innerTypeName);
+         if (wireKind == CodecWireKindSpec.String)
+         {
+            WriteEncodeString(ref writer, unwrapped, tag);
+         }
+         else
+         {
+            WriteEncodePrimitiveCore(ref writer, wireKind, unwrapped, tag);
+         }
+         writer.CloseBody();
+         return;
+      }
+
       if (isNullable && isValueType)
       {
          writer.WriteLineInterpolated($"var __opt{tag} = {expr};");
@@ -570,7 +597,19 @@ internal sealed class CacheCodecRenderer(SourceProductionContext context) : Code
       writer.CloseBody();
       writer.WriteLine("else");
       writer.OpenBody();
-      writer.WriteLineInterpolated($"if (__count{idx} < 0 || __count{idx} > payload.Length - offset)");
+      if (m.MinElementWireBytes > 1)
+      {
+         var minBytesStr = m.MinElementWireBytes.ToString(CultureInfo.InvariantCulture);
+         writer.WriteLineInterpolated($"if (__count{idx} < 0 || __count{idx} > (payload.Length - offset) / {minBytesStr})");
+      }
+      else if (m.MinElementWireBytes == 1)
+      {
+         writer.WriteLineInterpolated($"if (__count{idx} < 0 || __count{idx} > payload.Length - offset)");
+      }
+      else
+      {
+         writer.WriteLineInterpolated($"if (__count{idx} < 0 || __count{idx} > 1_048_576)");
+      }
       writer.OpenBody();
       writer.WriteLine("value = default!;");
       writer.WriteLine("return false;");
@@ -700,6 +739,51 @@ internal sealed class CacheCodecRenderer(SourceProductionContext context) : Code
          return;
       }
 
+      if (isTypeSafeId && !isValueType)
+      {
+         var declType = isNullable ? targetTypeName + "?" : targetTypeName;
+         writer.WriteLine("if (payload.Length - offset < 1)");
+         writer.OpenBody();
+         writer.WriteLine("value = default!;");
+         writer.WriteLine("return false;");
+         writer.CloseBody();
+         writer.WriteLineInterpolated($"var __has{tag} = payload[offset++];");
+         writer.WriteLineInterpolated($"{declType} {varName};");
+         writer.WriteLineInterpolated($"if (__has{tag} == 0)");
+         writer.OpenBody();
+         if (!isNullable)
+         {
+            writer.WriteLine("value = default!;");
+            writer.WriteLine("return false;");
+         }
+         else
+         {
+            writer.WriteLineInterpolated($"{varName} = null;");
+         }
+
+         writer.CloseBody();
+         writer.WriteLineInterpolated($"else if (__has{tag} == 1)");
+         writer.OpenBody();
+         var rawVar = "__raw" + tag;
+         if (wireKind == CodecWireKindSpec.String)
+         {
+            WriteDecodeString(ref writer, rawVar, isNullable: false, tag);
+         }
+         else
+         {
+            WriteDecodePrimitiveCore(ref writer, wireKind, rawVar, tag);
+         }
+
+         writer.WriteLineInterpolated($"{varName} = new {targetTypeName}({rawVar});");
+         writer.CloseBody();
+         writer.WriteLine("else");
+         writer.OpenBody();
+         writer.WriteLine("value = default!;");
+         writer.WriteLine("return false;");
+         writer.CloseBody();
+         return;
+      }
+
       if (isNullable && isValueType)
       {
          writer.WriteLine("if (payload.Length - offset < 1)");
@@ -801,6 +885,11 @@ internal sealed class CacheCodecRenderer(SourceProductionContext context) : Code
       writer.WriteLine("else");
       writer.OpenBody();
       writer.WriteLineInterpolated($"if (__sLen{tag} < 0 || payload.Length - offset < __sLen{tag})");
+      writer.OpenBody();
+      writer.WriteLine("value = default!;");
+      writer.WriteLine("return false;");
+      writer.CloseBody();
+      writer.WriteLineInterpolated($"if (__sLen{tag} > 0 && !global::System.Text.Unicode.Utf8.IsValid(payload.Slice(offset, __sLen{tag})))");
       writer.OpenBody();
       writer.WriteLine("value = default!;");
       writer.WriteLine("return false;");
@@ -1027,7 +1116,7 @@ internal sealed class CacheCodecRenderer(SourceProductionContext context) : Code
 
       for (var i = 0; i < members.Length; i++)
       {
-         if (!members[i].SetViaConstructor)
+         if (!members[i].SetViaConstructor || members[i].AlsoSetInInitializer)
          {
             hasObjectInitializer = true;
             break;
@@ -1059,7 +1148,7 @@ internal sealed class CacheCodecRenderer(SourceProductionContext context) : Code
       var emitted = 0;
       for (var i = 0; i < members.Length; i++)
       {
-         if (members[i].SetViaConstructor)
+         if (members[i].SetViaConstructor && !members[i].AlsoSetInInitializer)
          {
             continue;
          }

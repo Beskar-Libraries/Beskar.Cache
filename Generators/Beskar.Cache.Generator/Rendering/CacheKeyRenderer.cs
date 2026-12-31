@@ -37,6 +37,13 @@ internal sealed class CacheKeyRenderer(SourceProductionContext context) : CodeRe
       writer.WriteLine("#pragma warning disable CS1591, CS0618, CS0612, CA1034, CA1707");
       writer.WriteLine();
       writer.WriteLine("using Beskar.Cache.Contracts.Extensions;");
+
+      var extraNamespaces = Spec.ExtraNamespaces.Array;
+      for (var i = 0; i < extraNamespaces.Length; i++)
+      {
+         writer.WriteLineInterpolated($"using {extraNamespaces[i]};");
+      }
+
       writer.WriteLine();
 
       writer.WriteNamespace(Spec.Namespace);
@@ -441,10 +448,10 @@ internal sealed class CacheKeyRenderer(SourceProductionContext context) : CodeRe
                ? $"({prop}.HasValue ? {prop}.Value.ToString() : string.Empty)"
                : $"{prop}.ToString()",
             KeyPlaceholderKindSpec.TypeSafeIdUtf8Formattable => seg.IsNullable
-               ? $"({prop}.HasValue ? {prop}.Value.Value : default)"
+               ? $"({prop}?.Value)"
                : $"{prop}.Value",
             KeyPlaceholderKindSpec.TypeSafeIdString => seg.IsNullable
-               ? $"({prop}.HasValue ? {prop}.Value.Value : string.Empty)"
+               ? $"({prop}?.Value ?? string.Empty)"
                : $"{prop}.Value",
             _ => prop
          };

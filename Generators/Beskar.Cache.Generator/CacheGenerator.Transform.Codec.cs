@@ -100,7 +100,7 @@ public sealed partial class CacheGenerator
             continue;
          }
 
-         if (!TryMapCodecMember(prop, out var memberSpec, out var reason))
+         if (!TryMapCodecMember(prop, ct, out var memberSpec, out var reason))
          {
             diag.Add(DiagUnsupportedCodecMember, propLoc, typeSymbol.Name, prop.Name, reason);
             hasError = true;
@@ -148,6 +148,30 @@ public sealed partial class CacheGenerator
          current = current.BaseType;
       }
 
+      var mostDerivedByName = new Dictionary<string, IPropertySymbol>(StringComparer.Ordinal);
+      for (var h = 0; h < hierarchy.Count; h++)
+      {
+         ct.ThrowIfCancellationRequested();
+         var members = hierarchy[h].GetMembers();
+
+         for (var i = 0; i < members.Length; i++)
+         {
+            if (members[i] is not IPropertySymbol prop
+               || prop.IsStatic
+               || prop.IsIndexer
+               || prop.IsImplicitlyDeclared
+               || string.Equals(prop.Name, "EqualityContract", StringComparison.Ordinal))
+            {
+               continue;
+            }
+
+            if (!mostDerivedByName.ContainsKey(prop.Name))
+            {
+               mostDerivedByName[prop.Name] = prop;
+            }
+         }
+      }
+
       hierarchy.Reverse();
 
       var result = new List<IPropertySymbol>(12);
@@ -160,17 +184,27 @@ public sealed partial class CacheGenerator
 
          for (var i = 0; i < members.Length; i++)
          {
-            if (members[i] is not IPropertySymbol prop)
+            if (members[i] is not IPropertySymbol declaredProp
+               || declaredProp.IsStatic
+               || declaredProp.IsIndexer
+               || declaredProp.IsImplicitlyDeclared
+               || string.Equals(declaredProp.Name, "EqualityContract", StringComparison.Ordinal))
             {
                continue;
             }
 
-            if (prop.IsStatic
-               || prop.IsIndexer
-               || prop.IsImplicitlyDeclared
-               || prop.GetMethod is null
+            if (!seenNames.Add(declaredProp.Name))
+            {
+               continue;
+            }
+
+            if (!mostDerivedByName.TryGetValue(declaredProp.Name, out var prop))
+            {
+               continue;
+            }
+
+            if (prop.GetMethod is null
                || prop.GetMethod.DeclaredAccessibility == Accessibility.Private
-               || string.Equals(prop.Name, "EqualityContract", StringComparison.Ordinal)
                || HasAttribute(prop, CacheIgnoreAttributeMetadata))
             {
                continue;
@@ -181,10 +215,7 @@ public sealed partial class CacheGenerator
                continue;
             }
 
-            if (seenNames.Add(prop.Name))
-            {
-               result.Add(prop);
-            }
+            result.Add(prop);
          }
       }
 
@@ -282,6 +313,7 @@ public sealed partial class CacheGenerator
 
    private static bool TryMapCodecMember(
       IPropertySymbol prop,
+      CancellationToken ct,
       out CodecMemberSpec spec,
       out string failureReason)
    {
@@ -310,7 +342,9 @@ public sealed partial class CacheGenerator
             ElementIsTypeSafeId: false,
             ElementInnerTypeName: string.Empty,
             SetViaConstructor: false,
-            IsInitOrRequired: prop.IsRequired || (prop.SetMethod?.IsInitOnly ?? false));
+            AlsoSetInInitializer: false,
+            IsInitOrRequired: prop.IsRequired || (prop.SetMethod?.IsInitOnly ?? false),
+            MinElementWireBytes: 0);
          return true;
       }
 
@@ -336,6 +370,14 @@ public sealed partial class CacheGenerator
             return false;
          }
 
+         var minElemWireBytes = ComputeMinElementWireBytes(
+            elemTarget,
+            elemWireKind,
+            elemNullable,
+            elemTarget.IsValueType,
+            elemIsTypeSafeId,
+            ct);
+
          spec = new CodecMemberSpec(
             prop.Name,
             GetFullTypeName(nonNullType),
@@ -352,7 +394,9 @@ public sealed partial class CacheGenerator
             ElementIsTypeSafeId: elemIsTypeSafeId,
             ElementInnerTypeName: elemInnerTypeName,
             SetViaConstructor: false,
-            IsInitOrRequired: prop.IsRequired || (prop.SetMethod?.IsInitOnly ?? false));
+            AlsoSetInInitializer: false,
+            IsInitOrRequired: prop.IsRequired || (prop.SetMethod?.IsInitOnly ?? false),
+            MinElementWireBytes: minElemWireBytes);
          return true;
       }
 
@@ -390,8 +434,115 @@ public sealed partial class CacheGenerator
          ElementIsTypeSafeId: false,
          ElementInnerTypeName: string.Empty,
          SetViaConstructor: false,
-         IsInitOrRequired: prop.IsRequired || (prop.SetMethod?.IsInitOnly ?? false));
+         AlsoSetInInitializer: false,
+         IsInitOrRequired: prop.IsRequired || (prop.SetMethod?.IsInitOnly ?? false),
+         MinElementWireBytes: 0);
       return true;
+   }
+
+   private static int ComputeMinElementWireBytes(
+      ITypeSymbol elementTarget,
+      CodecWireKindSpec wireKind,
+      bool isNullable,
+      bool isValueType,
+      bool isTypeSafeId,
+      CancellationToken ct)
+   {
+      if (wireKind == CodecWireKindSpec.String && !isTypeSafeId)
+      {
+         return 4;
+      }
+
+      if (wireKind == CodecWireKindSpec.ByteArray)
+      {
+         return 4;
+      }
+
+      if (wireKind == CodecWireKindSpec.NestedCodec)
+      {
+         if (isNullable || !isValueType)
+         {
+            return 1;
+         }
+
+         if (elementTarget is INamedTypeSymbol nestedNamed)
+         {
+            return ComputeNestedStructMinWireBytes(nestedNamed, ct);
+         }
+
+         return 0;
+      }
+
+      if (isNullable)
+      {
+         return 1;
+      }
+
+      var prefix = isTypeSafeId && !isValueType ? 1 : 0;
+      return prefix + GetPrimitiveMinWireBytes(wireKind);
+   }
+
+   private static int ComputeNestedStructMinWireBytes(INamedTypeSymbol structSymbol, CancellationToken ct)
+   {
+      var props = CollectCodecProperties(structSymbol, ct);
+      var total = 0;
+
+      for (var i = 0; i < props.Count; i++)
+      {
+         ct.ThrowIfCancellationRequested();
+         var prop = props[i];
+         var type = prop.Type;
+         var isNullable = type.IsReferenceType && type.NullableAnnotation == NullableAnnotation.Annotated;
+         var nonNullType = type.WithNullableAnnotation(NullableAnnotation.None);
+
+         int memberMin;
+         if (nonNullType is IArrayTypeSymbol { ElementType.SpecialType: SpecialType.System_Byte }
+            || TryUnwrapCollection(nonNullType, out _, out _))
+         {
+            memberMin = 4;
+         }
+         else
+         {
+            var scalarTarget = nonNullType;
+            if (scalarTarget is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullableScalar)
+            {
+               isNullable = true;
+               scalarTarget = nullableScalar.TypeArguments[0].WithNullableAnnotation(NullableAnnotation.None);
+            }
+
+            if (!TryClassifyScalarWireType(scalarTarget, out var wireKind, out _, out var isTypeSafeId, out _))
+            {
+               continue;
+            }
+
+            memberMin = ComputeMinElementWireBytes(scalarTarget, wireKind, isNullable, scalarTarget.IsValueType, isTypeSafeId, ct);
+         }
+
+         if (total > int.MaxValue - memberMin)
+         {
+            return int.MaxValue;
+         }
+
+         total += memberMin;
+      }
+
+      return total;
+   }
+
+   private static int GetPrimitiveMinWireBytes(CodecWireKindSpec kind)
+   {
+      return kind switch
+      {
+         CodecWireKindSpec.Bool or CodecWireKindSpec.Byte or CodecWireKindSpec.SByte => 1,
+         CodecWireKindSpec.Int16 or CodecWireKindSpec.UInt16 or CodecWireKindSpec.Char or CodecWireKindSpec.Half => 2,
+         CodecWireKindSpec.Int32 or CodecWireKindSpec.UInt32 or CodecWireKindSpec.Single or CodecWireKindSpec.DateOnly
+            or CodecWireKindSpec.String or CodecWireKindSpec.ByteArray => 4,
+         CodecWireKindSpec.Int64 or CodecWireKindSpec.UInt64 or CodecWireKindSpec.Double or CodecWireKindSpec.DateTime
+            or CodecWireKindSpec.TimeOnly or CodecWireKindSpec.TimeSpan => 8,
+         CodecWireKindSpec.DateTimeOffset => 10,
+         CodecWireKindSpec.Int128 or CodecWireKindSpec.UInt128 or CodecWireKindSpec.Decimal or CodecWireKindSpec.Guid => 16,
+         _ => 0
+      };
    }
 
    private static bool TryUnwrapCollection(
@@ -596,13 +747,17 @@ public sealed partial class CacheGenerator
       resolvedArgs = new SequenceArray<CodecCtorArgSpec>([]);
 
       var propIndexByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+      var propIndexExact = new Dictionary<string, int>(StringComparer.Ordinal);
       for (var i = 0; i < rawProps.Count; i++)
       {
          propIndexByName[rawProps[i].Name] = i;
+         propIndexExact[rawProps[i].Name] = i;
       }
 
+      var requiredMemberNames = CollectRequiredMemberNames(typeSymbol);
       IMethodSymbol? bestCtor = null;
       List<CodecCtorArgSpec>? bestArgs = null;
+      HashSet<int>? bestAlsoInit = null;
       var bestMatchedCount = -1;
 
       for (var i = 0; i < typeSymbol.InstanceConstructors.Length; i++)
@@ -625,7 +780,8 @@ public sealed partial class CacheGenerator
          for (var p = 0; p < ctor.Parameters.Length; p++)
          {
             var param = ctor.Parameters[p];
-            if (!propIndexByName.TryGetValue(param.Name, out var memberIdx)
+            if (param.RefKind is RefKind.Ref or RefKind.Out
+               || !propIndexByName.TryGetValue(param.Name, out var memberIdx)
                || !SymbolEqualityComparer.Default.Equals(
                   param.Type.WithNullableAnnotation(NullableAnnotation.None),
                   rawProps[memberIdx].Type.WithNullableAnnotation(NullableAnnotation.None)))
@@ -651,8 +807,7 @@ public sealed partial class CacheGenerator
                continue;
             }
 
-            var setMethod = rawProps[m].SetMethod;
-            if (setMethod is null || setMethod.DeclaredAccessibility == Accessibility.Private)
+            if (!IsSetterAccessibleInsideContainingType(rawProps[m], typeSymbol))
             {
                allRemainingWritable = false;
                break;
@@ -664,11 +819,38 @@ public sealed partial class CacheGenerator
             continue;
          }
 
+         var alsoInit = new HashSet<int>();
+         var setsRequired = HasAttribute(ctor, SetsRequiredMembersAttributeMetadata);
+         if (!setsRequired && requiredMemberNames.Count > 0)
+         {
+            var allRequiredSatisfied = true;
+            foreach (var reqName in requiredMemberNames)
+            {
+               if (!propIndexExact.TryGetValue(reqName, out var reqIdx)
+                  || !IsSetterAccessibleInsideContainingType(rawProps[reqIdx], typeSymbol))
+               {
+                  allRequiredSatisfied = false;
+                  break;
+               }
+
+               if (matchedSet.Contains(reqIdx))
+               {
+                  alsoInit.Add(reqIdx);
+               }
+            }
+
+            if (!allRequiredSatisfied)
+            {
+               continue;
+            }
+         }
+
          if (ctor.Parameters.Length > bestMatchedCount)
          {
             bestMatchedCount = ctor.Parameters.Length;
             bestCtor = ctor;
             bestArgs = args;
+            bestAlsoInit = alsoInit;
          }
       }
 
@@ -678,17 +860,69 @@ public sealed partial class CacheGenerator
             DiagUnconstructibleCodecType,
             location,
             typeSymbol.Name,
-            "Ensure the type has an accessible parameterless or matching parameterized constructor and writable/init setters for remaining properties.");
+            "Ensure the type has an accessible parameterless or matching parameterized constructor and writable/init setters for remaining and required properties.");
          return false;
       }
 
       for (var i = 0; i < bestArgs.Count; i++)
       {
          var idx = bestArgs[i].MemberIndex;
-         memberSpecs[idx] = memberSpecs[idx] with { SetViaConstructor = true };
+         var alsoInInit = bestAlsoInit is not null && bestAlsoInit.Contains(idx);
+         memberSpecs[idx] = memberSpecs[idx] with
+         {
+            SetViaConstructor = true,
+            AlsoSetInInitializer = alsoInInit
+         };
       }
 
       resolvedArgs = new SequenceArray<CodecCtorArgSpec>(bestArgs.ToArray());
       return true;
+   }
+
+   private static bool IsSetterAccessibleInsideContainingType(IPropertySymbol prop, INamedTypeSymbol targetType)
+   {
+      var setMethod = prop.SetMethod;
+      if (setMethod is null)
+      {
+         return false;
+      }
+
+      if (setMethod.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal)
+      {
+         return true;
+      }
+
+      if (setMethod.DeclaredAccessibility is Accessibility.Protected or Accessibility.ProtectedAndInternal)
+      {
+         return true;
+      }
+
+      return SymbolEqualityComparer.Default.Equals(prop.ContainingType, targetType);
+   }
+
+   private static HashSet<string> CollectRequiredMemberNames(INamedTypeSymbol typeSymbol)
+   {
+      var result = new HashSet<string>(StringComparer.Ordinal);
+      var current = typeSymbol;
+
+      while (current is not null && current.SpecialType != SpecialType.System_Object && current.SpecialType != SpecialType.System_ValueType)
+      {
+         var members = current.GetMembers();
+         for (var i = 0; i < members.Length; i++)
+         {
+            if (members[i] is IPropertySymbol { IsRequired: true } reqProp)
+            {
+               result.Add(reqProp.Name);
+            }
+            else if (members[i] is IFieldSymbol { IsRequired: true } reqField)
+            {
+               result.Add(reqField.Name);
+            }
+         }
+
+         current = current.BaseType;
+      }
+
+      return result;
    }
 }

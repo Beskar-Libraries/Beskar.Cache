@@ -16,4 +16,6 @@ internal readonly record struct CodecMemberSpec(
    bool ElementIsTypeSafeId,
    string ElementInnerTypeName,
    bool SetViaConstructor,
-   bool IsInitOrRequired);
+   bool AlsoSetInInitializer,
+   bool IsInitOrRequired,
+   int MinElementWireBytes);

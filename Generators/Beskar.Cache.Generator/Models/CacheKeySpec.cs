@@ -14,6 +14,7 @@ internal readonly record struct CacheKeySpec(
    bool IsPubliclyAccessible,
    SequenceArray<ContainingTypeSpec> ContainingTypes,
    SequenceArray<KeySegmentSpec> Segments,
+   SequenceArray<string> ExtraNamespaces,
    bool HasPlaceholders,
    string ValueFullTypeName,
    KeyValueStrategySpec ValueStrategy,

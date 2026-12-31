@@ -287,17 +287,66 @@ public sealed partial class CacheGenerator : IIncrementalGenerator
       return false;
    }
 
-   private static bool IsPubliclyAccessibleChain(INamedTypeSymbol symbol)
+   private static bool IsTypePubliclyAccessible(ITypeSymbol type)
    {
-      var current = symbol;
-      while (current is not null)
+      if (type is IArrayTypeSymbol arrayType)
       {
-         if (current.DeclaredAccessibility != Accessibility.Public)
+         return IsTypePubliclyAccessible(arrayType.ElementType);
+      }
+
+      if (type is INamedTypeSymbol named)
+      {
+         if (named.IsFileLocal || named.DeclaredAccessibility != Accessibility.Public)
          {
             return false;
          }
 
-         current = current.ContainingType;
+         if (named.ContainingType is not null && !IsTypePubliclyAccessible(named.ContainingType))
+         {
+            return false;
+         }
+
+         for (var i = 0; i < named.TypeArguments.Length; i++)
+         {
+            if (!IsTypePubliclyAccessible(named.TypeArguments[i]))
+            {
+               return false;
+            }
+         }
+      }
+
+      return true;
+   }
+
+   private static bool IsAccessibleToSiblingInternal(ITypeSymbol type)
+   {
+      if (type is IArrayTypeSymbol arrayType)
+      {
+         return IsAccessibleToSiblingInternal(arrayType.ElementType);
+      }
+
+      if (type is INamedTypeSymbol named)
+      {
+         if (named.IsFileLocal
+            || named.DeclaredAccessibility is Accessibility.Private
+               or Accessibility.Protected
+               or Accessibility.ProtectedAndInternal)
+         {
+            return false;
+         }
+
+         if (named.ContainingType is not null && !IsAccessibleToSiblingInternal(named.ContainingType))
+         {
+            return false;
+         }
+
+         for (var i = 0; i < named.TypeArguments.Length; i++)
+         {
+            if (!IsAccessibleToSiblingInternal(named.TypeArguments[i]))
+            {
+               return false;
+            }
+         }
       }
 
       return true;
