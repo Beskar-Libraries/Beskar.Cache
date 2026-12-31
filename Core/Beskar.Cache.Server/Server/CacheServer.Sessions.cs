@@ -68,7 +68,7 @@ public sealed partial class CacheServer
          var task = Task.Run(() => RunSessionAsync(session, ct), CancellationToken.None);
          _sessionTasks[session.Id] = task;
 
-         if (task.IsCompleted)
+         if (task.IsCompleted || !_sessions.ContainsKey(session.Id))
          {
             _sessionTasks.TryRemove(session.Id, out _);
          }
@@ -106,6 +106,7 @@ public sealed partial class CacheServer
             var buffer = readResult.Buffer;
             var wroteAnyResponse = false;
             var protocolViolation = false;
+            var closeSession = false;
             CacheError protocolError;
 
             while (CacheFrameCodec.TryReadFrame(
@@ -115,7 +116,15 @@ public sealed partial class CacheServer
                out var body,
                out protocolError))
             {
-               DispatchFrame(header, body, writer, ref isAuthenticated);
+               if (header.CorrelationId == 0)
+               {
+                  CacheServerMetrics.RecordProtocolError();
+                  LogProtocolViolation(_logger, session.Id, "Client request CorrelationId must be non-zero.");
+                  protocolViolation = true;
+                  break;
+               }
+
+               DispatchFrame(header, body, writer, ref isAuthenticated, ref closeSession);
                CacheServerMetrics.RecordRequestProcessed();
                wroteAnyResponse = true;
 
@@ -124,9 +133,14 @@ public sealed partial class CacheServer
                   handshakeCts.Dispose();
                   handshakeCts = null;
                }
+
+               if (closeSession)
+               {
+                  break;
+               }
             }
 
-            if (protocolError.Code != CacheErrorCode.None)
+            if (!protocolViolation && protocolError.Code != CacheErrorCode.None)
             {
                CacheServerMetrics.RecordProtocolError();
                LogProtocolViolation(_logger, session.Id, protocolError.Message);
@@ -137,14 +151,15 @@ public sealed partial class CacheServer
 
             if (wroteAnyResponse)
             {
-               var flushResult = await writer.FlushAsync(ct).ConfigureAwait(false);
+               var flushToken = !isAuthenticated && handshakeCts is not null ? handshakeCts.Token : ct;
+               var flushResult = await writer.FlushAsync(flushToken).ConfigureAwait(false);
                if (flushResult.IsCanceled || flushResult.IsCompleted)
                {
                   break;
                }
             }
 
-            if (protocolViolation || readResult.IsCompleted)
+            if (protocolViolation || closeSession || readResult.IsCompleted)
             {
                break;
             }
@@ -161,10 +176,6 @@ public sealed partial class CacheServer
       finally
       {
          handshakeCts?.Dispose();
-         _sessions.TryRemove(session.Id, out _);
-         _sessionTasks.TryRemove(session.Id, out _);
-         Interlocked.Decrement(ref _activeConnections);
-         CacheServerMetrics.RecordConnectionClosed();
 
          try
          {
@@ -174,6 +185,11 @@ public sealed partial class CacheServer
          {
             // ignored
          }
+
+         _sessions.TryRemove(session.Id, out _);
+         _sessionTasks.TryRemove(session.Id, out _);
+         Interlocked.Decrement(ref _activeConnections);
+         CacheServerMetrics.RecordConnectionClosed();
       }
    }
 
@@ -181,11 +197,12 @@ public sealed partial class CacheServer
       CacheFrameHeader header,
       ReadOnlySequence<byte> body,
       PipeWriter writer,
-      ref bool isAuthenticated)
+      ref bool isAuthenticated,
+      ref bool closeSession)
    {
       if (body.IsSingleSegment)
       {
-         DispatchFrameSpan(header, body.FirstSpan, writer, ref isAuthenticated);
+         DispatchFrameSpan(header, body.FirstSpan, writer, ref isAuthenticated, ref closeSession);
          return;
       }
 
@@ -194,7 +211,7 @@ public sealed partial class CacheServer
       {
          Span<byte> stackBody = stackalloc byte[length];
          body.CopyTo(stackBody);
-         DispatchFrameSpan(header, stackBody, writer, ref isAuthenticated);
+         DispatchFrameSpan(header, stackBody, writer, ref isAuthenticated, ref closeSession);
          return;
       }
 
@@ -212,7 +229,7 @@ public sealed partial class CacheServer
       {
          using var rented = new SpanOwner<byte>(length, clearArray: false);
          body.CopyTo(rented.Span);
-         DispatchFrameSpan(header, rented.Span, writer, ref isAuthenticated);
+         DispatchFrameSpan(header, rented.Span, writer, ref isAuthenticated, ref closeSession);
       }
       finally
       {
@@ -224,12 +241,13 @@ public sealed partial class CacheServer
       CacheFrameHeader header,
       ReadOnlySpan<byte> body,
       PipeWriter writer,
-      ref bool isAuthenticated)
+      ref bool isAuthenticated,
+      ref bool closeSession)
    {
       var opCode = header.OpCode;
       if (opCode == CacheOpCode.Hello)
       {
-         HandleHello(header.CorrelationId, body, writer, ref isAuthenticated);
+         HandleHello(header.CorrelationId, body, writer, ref isAuthenticated, ref closeSession);
          return;
       }
 

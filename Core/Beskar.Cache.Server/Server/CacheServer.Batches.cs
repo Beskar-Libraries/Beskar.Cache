@@ -39,6 +39,12 @@ public sealed partial class CacheServer
          return;
       }
 
+      if (!TryValidateBatchKeys(reader, count, out var validationError))
+      {
+         WriteBadRequest(writer, correlationId, validationError);
+         return;
+      }
+
       if (_shardedEngine is not null)
       {
          HandleGetManySnapshots(_shardedEngine, correlationId, count, ref reader, writer);
@@ -172,6 +178,12 @@ public sealed partial class CacheServer
          return;
       }
 
+      if (!TryValidateBatchKeys(reader, count, out var validationError))
+      {
+         WriteBadRequest(writer, correlationId, validationError);
+         return;
+      }
+
       var deletedCount = 0;
       for (var i = 0; i < count; i++)
       {
@@ -221,6 +233,32 @@ public sealed partial class CacheServer
       }
 
       key = reader.ReadBytes(keyLen);
+      errorMessage = string.Empty;
+      return true;
+   }
+
+   private static bool TryValidateBatchKeys(ByteReader reader, ushort count, out string errorMessage)
+   {
+      if (reader.BytesRemaining < count * sizeof(ushort))
+      {
+         errorMessage = "Truncated batch key list.";
+         return false;
+      }
+
+      for (var i = 0; i < count; i++)
+      {
+         if (!TryReadBatchKey(ref reader, out _, out errorMessage))
+         {
+            return false;
+         }
+      }
+
+      if (reader.BytesRemaining != 0)
+      {
+         errorMessage = "Unexpected trailing bytes in batch frame.";
+         return false;
+      }
+
       errorMessage = string.Empty;
       return true;
    }

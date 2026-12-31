@@ -15,7 +15,8 @@ public sealed partial class CacheServer
       uint correlationId,
       ReadOnlySpan<byte> body,
       PipeWriter writer,
-      ref bool isAuthenticated)
+      ref bool isAuthenticated,
+      ref bool closeSession)
    {
       if (body.Length < sizeof(uint) + sizeof(ushort))
       {
@@ -38,6 +39,8 @@ public sealed partial class CacheServer
       {
          if (!CryptographicOperations.FixedTimeEquals(providedToken, _authTokenBytes))
          {
+            isAuthenticated = false;
+            closeSession = true;
             CacheServerMetrics.RecordAuthFailure();
             CacheFrameCodec.WriteErrorResponse(writer, CacheResponseStatus.Unauthorized, correlationId, "Invalid authentication token.");
             return;
@@ -82,6 +85,8 @@ public sealed partial class CacheServer
 
    private void HandleGet(uint correlationId, ReadOnlySpan<byte> body, PipeWriter writer)
    {
+      const int getMetadataBytes = sizeof(byte) + sizeof(long) + sizeof(long) + sizeof(int);
+
       if (!TryReadSingleKey(body, out var key))
       {
          WriteBadRequest(writer, correlationId, "Malformed Get frame.");
@@ -97,6 +102,23 @@ public sealed partial class CacheServer
             return;
          }
 
+         if (snapshot.Success.Found)
+         {
+            var payloadLen = snapshot.Success.IsInlinePrimitive
+               ? snapshot.Success.InlineValue.ByteLength
+               : snapshot.Success.Value.Length;
+
+            if ((long)getMetadataBytes + payloadLen > _maxFrameBodyBytes)
+            {
+               CacheFrameCodec.WriteErrorResponse(
+                  writer,
+                  CacheResponseStatus.ValueTooLarge,
+                  correlationId,
+                  "Get response exceeds MaxFrameBodyBytes.");
+               return;
+            }
+         }
+
          CacheFrameCodec.WriteGetResponse(writer, correlationId, snapshot.Success);
          return;
       }
@@ -105,6 +127,16 @@ public sealed partial class CacheServer
       if (result.Failed)
       {
          WriteEngineError(writer, correlationId, result.Error);
+         return;
+      }
+
+      if (result.Success.Found && (long)getMetadataBytes + result.Success.Value.Length > _maxFrameBodyBytes)
+      {
+         CacheFrameCodec.WriteErrorResponse(
+            writer,
+            CacheResponseStatus.ValueTooLarge,
+            correlationId,
+            "Get response exceeds MaxFrameBodyBytes.");
          return;
       }
 

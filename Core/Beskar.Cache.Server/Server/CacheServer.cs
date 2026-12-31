@@ -140,8 +140,22 @@ public sealed partial class CacheServer : IAsyncDisposable
       var bindResult = await _listener.BindAsync(ct).ConfigureAwait(false);
       if (bindResult.Failed)
       {
-         Volatile.Write(ref _state, 0);
+         Interlocked.CompareExchange(ref _state, 0, 1);
          return CacheError.Create(CacheErrorCode.TransportError, bindResult.Error.Message);
+      }
+
+      if (Volatile.Read(ref _state) != 1)
+      {
+         try
+         {
+            await _listener.UnbindAsync(CancellationToken.None).ConfigureAwait(false);
+         }
+         catch
+         {
+            // ignored
+         }
+
+         return CacheError.Create(CacheErrorCode.InvalidOperation, "Cache server was stopped or disposed while starting.");
       }
 
       var runCts = new CancellationTokenSource();
@@ -240,14 +254,19 @@ public sealed partial class CacheServer : IAsyncDisposable
 
          Volatile.Write(ref _state, 3);
 
-         if (_ownsListener)
+         try
          {
-            await _listener.DisposeAsync().ConfigureAwait(false);
+            if (_ownsListener)
+            {
+               await _listener.DisposeAsync().ConfigureAwait(false);
+            }
          }
-
-         if (_ownsEngine)
+         finally
          {
-            _engine.Dispose();
+            if (_ownsEngine)
+            {
+               _engine.Dispose();
+            }
          }
       }
       finally
