@@ -1,0 +1,84 @@
+# Server, Standalone Host, Security, and Metrics
+
+`CacheServer` serves any `ICacheEngine` over `TcpNetworkListener` (TCP/TLS) or `MemoryNetworkListener`.
+
+## Embedding & Hosting
+
+```csharp
+// Direct
+await using var server = CacheServer.CreateTcp(
+   new IPEndPoint(IPAddress.Loopback, 6380),
+   serverOptions: new CacheServerOptions { AuthToken = "shared-secret", AllowClear = false },
+   engineOptions: new CacheEngineOptions { MaxMemoryBytes = 512L * 1024 * 1024 });
+
+var started = await server.StartAsync();
+
+// Generic Host DI (registers ICacheEngine, CacheServer, CacheServerHostedService)
+builder.Services.AddBeskarCacheTcpServer(
+   new IPEndPoint(IPAddress.Loopback, 6380),
+   configureEngine: e => e.MaxMemoryBytes = 512L * 1024 * 1024,
+   configureServer: s =>
+   {
+      s.AuthToken = "shared-secret";
+      s.AllowClear = false;
+   });
+```
+
+## Security & Limits
+
+- **Auth**: `AuthToken` requires `Hello` authentication before any command; verified with `CryptographicOperations.FixedTimeEquals`.
+- **Handshake timeout**: Unauthenticated sockets are dropped after `HandshakeTimeout` (default `10s`).
+- **TLS**: Configure `TcpTransportOptions.Tls` on both server and client.
+- **Scratch throttle**: `InFlightMemoryThrottle` caps process-wide transient multi-segment frame reassembly bytes (`MaxInFlightScratchBytes`, default `64 MiB`).
+- **Clear guard**: `beskar-cache` disables `Clear` by default (`--allow-clear` opts in).
+
+## `CacheServerOptions` (`[Validate]`)
+
+| Property | Default | Constraint | Notes |
+| :--- | :--- | :--- | :--- |
+| `MaxConnections` | `4096` | `> 0` | Concurrent session cap |
+| `MaxFrameBodyBytes` | `32 MiB` | `>= 1024` | Max frame payload bytes |
+| `MaxInFlightScratchBytes` | `64 MiB` | `>= 0` | Multi-segment scratch budget (`0` = unbounded) |
+| `HandshakeTimeout` | `10s` | `>= 0` | Auth handshake deadline (`0` disables) |
+| `AllowClear` | `true` (`false` in Host) | - | Allow or reject `Clear` |
+| `AuthToken` | `null` | `[Sensitive]`, `<= 65535` UTF-8 B | Optional shared secret |
+| `ShutdownDrainTimeout` | `5s` | `>= 0` | Graceful session drain timeout |
+
+## Standalone Host (`Beskar.Cache.Host` / `beskar-cache`)
+
+```powershell
+dotnet run --project Host/Beskar.Cache.Host -c Release -- --host 127.0.0.1 --port 6380 --max-memory-mb 512 --auth-token my-secret
+```
+
+| Flag | Env Var | Default | Notes |
+| :--- | :--- | :--- | :--- |
+| `--host <ip>` | `BESKAR_CACHE_HOST` | `127.0.0.1` | Bind IP |
+| `--port <port>` | `BESKAR_CACHE_PORT` | `6380` | Bind TCP port |
+| `--max-memory-mb <mb>` | `BESKAR_CACHE_MAX_MEMORY_MB` | `256` | Engine memory cap (MiB) |
+| `--max-scratch-mb <mb>` | `BESKAR_CACHE_MAX_SCRATCH_MB` | `64` | In-flight scratch cap (MiB) |
+| `--handshake-timeout-ms <ms>` | `BESKAR_CACHE_HANDSHAKE_TIMEOUT_MS` | `10000` | Auth handshake timeout (ms) |
+| `--eviction-ratio <0.55..1.0>` | `BESKAR_CACHE_EVICTION_RATIO` | `0.95` | SIEVE trim ratio |
+| `--shards <count>` | `BESKAR_CACHE_SHARDS` | `4x CPU` | Shard count |
+| `--max-connections <count>` | `BESKAR_CACHE_MAX_CONNECTIONS` | `4096` | Max TCP sessions |
+| `--auth-token <secret>` | `BESKAR_CACHE_AUTH_TOKEN` | *(none)* | Shared auth secret |
+| `--allow-clear` | `BESKAR_CACHE_ALLOW_CLEAR` | `false` | Permit `Clear` |
+| `--disallow-clear` | - | - | Explicitly disable `Clear` |
+| `--reject-on-full` | - | `false` | Use `RejectNew` instead of `Sieve` |
+
+## Metrics (`System.Diagnostics.Metrics`)
+
+| Meter | Instrument | Type |
+| :--- | :--- | :--- |
+| `Beskar.Cache.Engine` | `beskar.cache.hits` | `Counter<long>` |
+| `Beskar.Cache.Engine` | `beskar.cache.misses` | `Counter<long>` |
+| `Beskar.Cache.Engine` | `beskar.cache.sets` | `Counter<long>` |
+| `Beskar.Cache.Engine` | `beskar.cache.deletes` | `Counter<long>` |
+| `Beskar.Cache.Engine` | `beskar.cache.evictions` | `Counter<long>` |
+| `Beskar.Cache.Engine` | `beskar.cache.expirations` | `Counter<long>` |
+| `Beskar.Cache.Client` | `beskar.cache.client.requests` | `Counter<long>` |
+| `Beskar.Cache.Client` | `beskar.cache.client.reconnects` | `Counter<long>` |
+| `Beskar.Cache.Client` | `beskar.cache.client.timeouts` | `Counter<long>` |
+| `Beskar.Cache.Server` | `beskar.cache.server.connections.active` | `UpDownCounter<long>` |
+| `Beskar.Cache.Server` | `beskar.cache.server.requests` | `Counter<long>` |
+| `Beskar.Cache.Server` | `beskar.cache.server.protocol_errors` | `Counter<long>` |
+| `Beskar.Cache.Server` | `beskar.cache.server.auth_failures` | `Counter<long>` |
