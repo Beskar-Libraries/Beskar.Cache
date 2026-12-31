@@ -1,0 +1,43 @@
+<Solution>
+   <Folder Name="/Additional Files/">
+      <File Path=".editorconfig" />
+      <File Path=".gitattributes" />
+      <File Path=".gitignore" />
+      <File Path="CODE_OF_CONDUCT.md" />
+      <File Path="CodeStyle.md" />
+      <File Path="CONTRIBUTING.md" />
+      <File Path="Directory.Build.props" />
+      <File Path="Directory.Packages.props" />
+      <File Path="global.json" />
+      <File Path="LICENSE.md" />
+      <File Path="NuGet.Config" />
+      <File Path="README.md" />
+      <File Path="SECURITY.md" />
+   </Folder>
+   <Folder Name="/Core/">
+      <Project Path="Core/Beskar.Cache.Contracts/Beskar.Cache.Contracts.csproj" />
+      <Project Path="Core/Beskar.Cache.Protocol/Beskar.Cache.Protocol.csproj" />
+      <Project Path="Core/Beskar.Cache.Engine/Beskar.Cache.Engine.csproj" />
+      <Project Path="Core/Beskar.Cache.Client/Beskar.Cache.Client.csproj" />
+      <Project Path="Core/Beskar.Cache.Server/Beskar.Cache.Server.csproj" />
+   </Folder>
+   <Folder Name="/Host/">
+      <Project Path="Host/Beskar.Cache.Host/Beskar.Cache.Host.csproj" />
+   </Folder>
+   <Folder Name="/Documentation/">
+      <File Path="Documentation/README.md" />
+   </Folder>
+   <Folder Name="/Examples/">
+      <Project Path="Examples/Beskar.Cache.Example.QuickStart/Beskar.Cache.Example.QuickStart.csproj" />
+   </Folder>
+   <Folder Name="/Experiments/">
+      <Project Path="Experiments/Beskar.Cache.ThroughputExperiment/Beskar.Cache.ThroughputExperiment.csproj" />
+      <Project Path="Experiments/Beskar.Cache.ChaosSimulator/Beskar.Cache.ChaosSimulator.csproj" />
+   </Folder>
+   <Folder Name="/Benchmarks/">
+      <Project Path="Benchmarks/Beskar.Cache.Benchmarks/Beskar.Cache.Benchmarks.csproj" />
+   </Folder>
+   <Folder Name="/Tests/">
+      <Project Path="Tests/Beskar.Cache.Tests/Beskar.Cache.Tests.csproj" />
+   </Folder>
+</Solution>

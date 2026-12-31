@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <Title>Beskar.Cache.Server</Title>
+      <Description>High-concurrency binary cache server host over Beskar.Networking TCP, TLS, and Memory listeners backed by ShardedCacheEngine.</Description>
+      <IsPackable>true</IsPackable>
+      <GenerateDocumentationFile>true</GenerateDocumentationFile>
+      <IsAotCompatible>true</IsAotCompatible>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\Beskar.Cache.Contracts\Beskar.Cache.Contracts.csproj" />
+      <ProjectReference Include="..\Beskar.Cache.Protocol\Beskar.Cache.Protocol.csproj" />
+      <ProjectReference Include="..\Beskar.Cache.Engine\Beskar.Cache.Engine.csproj" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <PackageReference Include="Beskar.Memory" />
+      <PackageReference Include="Beskar.Networking.Abstractions" />
+      <PackageReference Include="Beskar.Networking.Transports.Memory" />
+      <PackageReference Include="Beskar.Networking.Transports.Tcp" />
+   </ItemGroup>
+
+</Project>

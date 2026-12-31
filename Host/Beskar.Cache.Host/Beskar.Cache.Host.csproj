@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <OutputType>Exe</OutputType>
+      <AssemblyName>beskar-cache</AssemblyName>
+      <RootNamespace>Beskar.Cache.Host</RootNamespace>
+      <IsAotCompatible>true</IsAotCompatible>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\..\Core\Beskar.Cache.Server\Beskar.Cache.Server.csproj" />
+   </ItemGroup>
+
+</Project>

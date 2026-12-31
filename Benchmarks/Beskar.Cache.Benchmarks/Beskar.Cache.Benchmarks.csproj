@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <OutputType>Exe</OutputType>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\..\Core\Beskar.Cache.Client\Beskar.Cache.Client.csproj" />
+      <ProjectReference Include="..\..\Core\Beskar.Cache.Server\Beskar.Cache.Server.csproj" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <PackageReference Include="BenchmarkDotNet" />
+   </ItemGroup>
+
+</Project>

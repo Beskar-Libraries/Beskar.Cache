@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <Title>Beskar.Cache.Engine</Title>
+      <Description>High-concurrency sharded in-memory cache engine with SIEVE + P2C eviction, zero-alloc inline primitives, atomic generic math, double-fenced tiered L1/L2 client, and single-flight stampede protection.</Description>
+      <IsPackable>true</IsPackable>
+      <GenerateDocumentationFile>true</GenerateDocumentationFile>
+      <IsAotCompatible>true</IsAotCompatible>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <ProjectReference Include="..\Beskar.Cache.Contracts\Beskar.Cache.Contracts.csproj" />
+   </ItemGroup>
+
+   <ItemGroup>
+      <PackageReference Include="Beskar.Memory" />
+   </ItemGroup>
+
+</Project>

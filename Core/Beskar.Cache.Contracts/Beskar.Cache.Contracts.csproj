@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+   <PropertyGroup>
+      <Title>Beskar.Cache.Contracts</Title>
+      <Description>Lightweight zero-transport contracts, 22 inline .NET primitives, generic INumber codecs, 16,384-slot CRC-16 routing, and interfaces for Beskar.Cache.</Description>
+      <IsPackable>true</IsPackable>
+      <GenerateDocumentationFile>true</GenerateDocumentationFile>
+      <IsAotCompatible>true</IsAotCompatible>
+   </PropertyGroup>
+
+   <ItemGroup>
+      <PackageReference Include="Beskar.Memory" />
+      <PackageReference Include="Beskar.Memory.Code.EnumGenerator" PrivateAssets="analyzers;build;buildTransitive" />
+   </ItemGroup>
+
+</Project>
