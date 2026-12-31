@@ -9,7 +9,7 @@
    </PropertyGroup>
 
    <ItemGroup>
-      <ProjectReference Include="..\Beskar.Cache.Contracts\Beskar.Cache.Contracts.csproj" />
+      <ProjectReference Include="..\Beskar.Cache.Contracts\Beskar.Cache.Contracts.csproj" PrivateAssets="none" />
       <ProjectReference Include="..\Beskar.Cache.Protocol\Beskar.Cache.Protocol.csproj" />
       <ProjectReference Include="..\Beskar.Cache.Engine\Beskar.Cache.Engine.csproj" />
    </ItemGroup>

@@ -2,15 +2,33 @@
 
    <PropertyGroup>
       <Title>Beskar.Cache.Contracts</Title>
-      <Description>Lightweight zero-transport contracts, 22 inline .NET primitives, generic INumber codecs, 16,384-slot CRC-16 routing, and interfaces for Beskar.Cache.</Description>
+      <Description>Lightweight zero-transport contracts, 22 inline .NET primitives, generic INumber codecs, 16,384-slot CRC-16 routing, interfaces, declarative [CacheKey]/[CacheCodec] attributes, and bundled Roslyn source generator for Beskar.Cache.</Description>
       <IsPackable>true</IsPackable>
       <GenerateDocumentationFile>true</GenerateDocumentationFile>
       <IsAotCompatible>true</IsAotCompatible>
    </PropertyGroup>
 
    <ItemGroup>
+      <ProjectReference Include="..\..\Generators\Beskar.Cache.Generator\Beskar.Cache.Generator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+   </ItemGroup>
+
+   <ItemGroup>
       <PackageReference Include="Beskar.Memory" />
       <PackageReference Include="Beskar.Memory.Code.EnumGenerator" PrivateAssets="analyzers;build;buildTransitive" />
    </ItemGroup>
+
+   <PropertyGroup>
+      <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackAnalyzer</TargetsForTfmSpecificContentInPackage>
+   </PropertyGroup>
+
+   <Target Name="PackAnalyzer">
+      <PropertyGroup>
+         <_GeneratorAssemblyPath>$(MSBuildThisFileDirectory)..\..\Generators\Beskar.Cache.Generator\bin\$(Configuration)\netstandard2.0\Beskar.Cache.Generator.dll</_GeneratorAssemblyPath>
+      </PropertyGroup>
+      <Error Condition="!Exists('$(_GeneratorAssemblyPath)')" Text="Expected bundled source generator assembly was not found at '$(_GeneratorAssemblyPath)'. Build Beskar.Cache.Generator before packing." />
+      <ItemGroup>
+         <TfmSpecificPackageFile Include="$(_GeneratorAssemblyPath)" PackagePath="analyzers/dotnet/cs" />
+      </ItemGroup>
+   </Target>
 
 </Project>

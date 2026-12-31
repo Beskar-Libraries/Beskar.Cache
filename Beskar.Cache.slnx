@@ -21,6 +21,9 @@
       <Project Path="Core/Beskar.Cache.Client/Beskar.Cache.Client.csproj" />
       <Project Path="Core/Beskar.Cache.Server/Beskar.Cache.Server.csproj" />
    </Folder>
+   <Folder Name="/Generators/">
+      <Project Path="Generators/Beskar.Cache.Generator/Beskar.Cache.Generator.csproj" />
+   </Folder>
    <Folder Name="/Host/">
       <Project Path="Host/Beskar.Cache.Host/Beskar.Cache.Host.csproj" />
    </Folder>
@@ -29,6 +32,7 @@
    </Folder>
    <Folder Name="/Examples/">
       <Project Path="Examples/Beskar.Cache.Example.QuickStart/Beskar.Cache.Example.QuickStart.csproj" />
+      <Project Path="Examples/Beskar.Cache.Example.Generator/Beskar.Cache.Example.Generator.csproj" />
    </Folder>
    <Folder Name="/Experiments/">
       <Project Path="Experiments/Beskar.Cache.ThroughputExperiment/Beskar.Cache.ThroughputExperiment.csproj" />
