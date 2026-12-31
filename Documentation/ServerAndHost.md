@@ -26,9 +26,13 @@ builder.Services.AddBeskarCacheTcpServer(
 
 ## Security & Limits
 
+> [!WARNING]
+> **Internal network only.** Never expose `CacheServer` or `beskar-cache` directly to the public Internet. Always host behind a private network (loopback, VPC, VPN, or internal cluster network) restricted by firewall/security-group rules.
+
+- **Network isolation**: Bind to `127.0.0.1` / `::1` or a private interface only; do not publish port `6380` on public ingress or load balancers.
 - **Auth**: `AuthToken` requires `Hello` authentication before any command; verified with `CryptographicOperations.FixedTimeEquals`.
 - **Handshake timeout**: Unauthenticated sockets are dropped after `HandshakeTimeout` (default `10s`).
-- **TLS**: Set `TcpTransportOptions.UseSsl = true` with `SslServerOptions` / `SslClientOptions` on server and client.
+- **TLS**: Set `TcpTransportOptions.UseSsl = true` with `SslServerOptions` / `SslClientOptions` on server and client whenever traffic crosses a private network (prefer mTLS between internal services).
 - **Scratch throttle**: `InFlightMemoryThrottle` caps process-wide transient multi-segment frame reassembly bytes (`MaxInFlightScratchBytes`, default `64 MiB`).
 - **Clear guard**: `beskar-cache` disables `Clear` by default (`--allow-clear` opts in).
 

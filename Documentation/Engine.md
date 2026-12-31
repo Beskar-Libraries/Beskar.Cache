@@ -12,7 +12,7 @@
 
 - **Locking**: Writer-preferring `ShardReadWriteLock` per shard.
 - **Read hits**: SIEVE sets an atomic `visited` bit under the shared read lock (no LRU list mutation on hits).
-- **Versions**: Per-shard monotonic 64-bit versions (`(localCounter << 12) | shardIndex`).
+- **Versions**: Per-shard monotonic 64-bit versions (`(localCounter << 10) | shardIndex`).
 - **Counters & clock**: Cache-line-padded core-striped hit/miss counters; `CoarseCacheClock` caches system UTC ticks while honoring injected fake `TimeProvider` instances directly.
 - **Eviction**:
   - `CacheEvictionPolicy.Sieve` (default): Power-of-Two-Choices (P2C) shard selection, two-pass unvisited-first SIEVE sweep, and low-watermark trim (`EvictionTargetRatio`, default `0.95`).

@@ -86,6 +86,9 @@ var afterCharge = await client.SubtractAsync(creditsKey, 12.50m);
 
 ### Server & Tiered L1+L2 Client (DI)
 
+> [!WARNING]
+> Always host `CacheServer` and `beskar-cache` on loopback or a firewalled private/internal network. Never expose the cache port directly to the public Internet; enable TLS and `AuthToken` when running across internal hosts.
+
 ```csharp
 using System.Net;
 using Beskar.Cache.Client.DependencyInjection;

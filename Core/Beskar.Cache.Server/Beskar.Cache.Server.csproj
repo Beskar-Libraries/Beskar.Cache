@@ -22,4 +22,8 @@
       <PackageReference Include="Beskar.Validation" PrivateAssets="analyzers;build;buildTransitive" />
    </ItemGroup>
 
+   <ItemGroup>
+      <InternalsVisibleTo Include="Beskar.Cache.Tests" />
+   </ItemGroup>
+
 </Project>

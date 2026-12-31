@@ -10,8 +10,7 @@ Little-endian binary framing over `Beskar.Networking` (`TCP`, `TLS`, `Memory`). 
 | `2` | 1 B | `Version` | `1` |
 | `3` | 1 B | `Code` | `CacheOpCode` (request) or `CacheResponseStatus` (response) |
 | `4` | 4 B | `CorrelationId` | Client `uint32` request ID; `0` reserved for server push |
-| `8` | 2 B | `Flags` | `CacheProtocolFlags` bitmask |
-| `10` | 2 B | `Reserved` | Must be `0` |
+| `8` | 4 B | `Flags` | `CacheProtocolFlags` bitmask (`RoutingHint`, `AllowReplicaRead`, `FencedMutation`) |
 | `12` | 4 B | `BodyLength` | Body bytes (`<= MaxFrameBodyBytes`, default `32 MiB`) |
 
 ## Request Opcodes (`CacheOpCode`)
